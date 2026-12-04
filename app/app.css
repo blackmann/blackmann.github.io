@@ -1,0 +1,465 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    "Inter Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+:root {
+  --bg: #fcfcfb;
+  --fg: #1c1c1a;
+  --muted: #6f6f6a;
+  --line: #e6e5e0;
+  --surface: #f3f2ee;
+  --accent: #155dfc;
+  --mat: #efeff0;
+  /* Fraunces titles, Literata reading text, Inter for the chrome. */
+  --font-ui: var(--font-sans);
+  --font-heading: "Fraunces Variable", ui-serif, Georgia, serif;
+  --font-body: "Literata Variable", ui-serif, Georgia, serif;
+  --font-code:
+    "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --heading-weight: 600;
+  --heading-tracking: -0.02em;
+  --prose-size: 1.125rem;
+  --prose-leading: 1.7;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111110;
+    --fg: #ededea;
+    --muted: #9a9a94;
+    --line: #2a2a27;
+    --surface: #1b1b19;
+    --accent: #8ec5ff;
+    --mat: #050505;
+  }
+}
+
+/* The document itself never scrolls: each page scrolls inside .scroller.
+   That gives the page its own scrollbar and keeps the browser from
+   rubber-banding (or pull-to-refreshing) while a page is being pulled in. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--mat);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+.column {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 623px;
+  padding-inline: 24px;
+}
+
+/* ---------- the page being read ---------- */
+
+.reader {
+  --peek-show: 96px; /* how much of the next page's card shows at the end */
+  --peek-gap: 88px; /* mat between a page and a neighbouring card */
+  --peek-r: 28px;
+  --peek-rest: 0.965; /* a waiting card is slightly smaller than a page */
+  position: relative;
+  height: 100dvh;
+  overflow: clip;
+  background: var(--mat);
+}
+
+.scroller {
+  position: relative;
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior-y: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
+  outline: none;
+}
+
+.scroller::-webkit-scrollbar {
+  width: 12px;
+}
+
+.scroller::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scroller::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  background-clip: content-box;
+}
+
+.scroller::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--fg) 40%, transparent);
+}
+
+.sheet {
+  position: relative;
+  min-height: 100%;
+  background: var(--bg);
+  border-radius: 0 0 var(--peek-r) var(--peek-r);
+}
+
+/* Fades the page out towards its own background as it is left behind. */
+.veil {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--bg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* For jumps that are not a pull: menu, Back, Forward. */
+.page-in > .chapter {
+  animation: page-in 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.chapter {
+  padding-block: 92px 96px;
+}
+
+.chapter-header {
+  margin-bottom: 48px;
+}
+
+.chapter-header h1 {
+  font-family: var(--font-heading);
+  font-size: 2.25rem;
+  line-height: 1.12;
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
+  text-wrap: balance;
+}
+
+.chapter-meta {
+  margin-bottom: 12px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.chapter-description {
+  margin-top: 12px;
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.end-of-stream {
+  padding-block: 40px 56px;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* ---------- neighbouring pages as cards ----------
+   Positions at rest only. Everything that moves is set inline by
+   app/lib/pull.ts, frame by frame. */
+
+/* Room at the end of the page for the mat and the top of the next card. */
+.peek {
+  position: relative;
+  z-index: 1;
+  height: calc(var(--peek-gap) + var(--peek-show));
+}
+
+/* The card rises over the page when pulled. This window lets it do that
+   while clipping it at the end of the content, so it never adds scroll. */
+.peek-window {
+  position: absolute;
+  inset: -200dvh 0 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.peek-card,
+.peek-top-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 100dvh;
+  overflow: clip;
+  background: var(--bg);
+  transform: scale(var(--peek-rest));
+}
+
+.peek-card {
+  top: calc(100% - var(--peek-show));
+  transform-origin: 50% 0;
+  border-radius: var(--peek-r) var(--peek-r) 0 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* The previous page waits just above the view, over the scroller. */
+.peek-top {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 5;
+  width: var(--content-w, 100%);
+  overflow: clip;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.peek-top-card {
+  bottom: calc(100% + var(--peek-gap));
+  transform-origin: 50% 100%;
+  border-radius: 0 0 var(--peek-r) var(--peek-r);
+}
+
+.peek-page {
+  position: absolute;
+  inset: 0;
+  user-select: none;
+}
+
+/* Names the page you are pulling towards and fills as you get there. */
+.peek-pill {
+  --progress: 0;
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: calc(100% - var(--peek-show) - var(--peek-gap) / 2);
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 48px);
+  height: 40px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--fg) calc(var(--progress) * 100%),
+    color-mix(in srgb, var(--fg) 62%, var(--mat)) 0
+  );
+  color: var(--bg);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: auto;
+  /* Hidden until the end of the page is reached or a pull starts. */
+  opacity: 0;
+  scale: 0.8;
+  filter: blur(4px);
+  transition:
+    opacity 0.18s ease-in,
+    scale 0.18s ease-in,
+    filter 0.18s ease-in;
+}
+
+.peek-pill[data-shown] {
+  opacity: 1;
+  scale: 1;
+  filter: none;
+  transition:
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    scale 0.52s cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reader[data-stage="going"] .peek-pill {
+  transition: none;
+}
+
+.peek-pill-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.peek-top > .peek-pill {
+  top: calc(var(--peek-gap) / -2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-in > .chapter {
+    animation: none;
+  }
+
+  .peek-pill,
+  .peek-pill[data-shown] {
+    transition: none;
+    scale: 1;
+    filter: none;
+  }
+}
+
+/* ---------- MDX content ---------- */
+
+.prose {
+  font-family: var(--font-body);
+  font-size: var(--prose-size);
+  line-height: var(--prose-leading);
+  overflow-wrap: break-word;
+}
+
+.prose > * + * {
+  margin-top: 1.25em;
+}
+
+.prose h2,
+.prose h3 {
+  margin-top: 2.2em;
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
+  line-height: 1.25;
+  letter-spacing: var(--heading-tracking);
+}
+
+.prose h2 {
+  font-size: 1.35em;
+}
+
+.prose h3 {
+  font-size: 1.1em;
+}
+
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose ol {
+  list-style: decimal;
+}
+
+.prose li + li {
+  margin-top: 0.4em;
+}
+
+.prose blockquote {
+  padding-left: 1em;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.prose code {
+  padding: 0.12em 0.35em;
+  border-radius: 5px;
+  background: var(--surface);
+  font-family: var(--font-code);
+  font-size: 0.8em;
+}
+
+.prose pre {
+  overflow-x: auto;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--surface);
+  font-family: var(--font-code);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.prose pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.prose hr {
+  margin-block: 2.5em;
+  border-color: var(--line);
+}
+
+.prose img {
+  border-radius: 10px;
+}
+
+/* ---------- pages menu ---------- */
+
+.pages-menu {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+}
+
+.pages-button {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pages-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pages-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+.pages-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 2;
+  width: min(320px, calc(100vw - 32px));
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+}
+
+.pages-list a {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.pages-list a:hover,
+.pages-list a[aria-current="page"] {
+  background: var(--surface);
+  color: var(--fg);
+}
+
