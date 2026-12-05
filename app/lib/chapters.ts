@@ -1,9 +1,22 @@
-import type { ComponentType } from "react";
-import { chapters, type Chapter } from "virtual:chapters";
+import type { MDXContent } from "mdx/types";
+import { chapters as posts, type Chapter } from "virtual:chapters";
 
-export { chapters, type Chapter };
+export type { Chapter };
 
-export type ChapterBody = ComponentType<{ components?: object }>;
+/** The home page is the first page of the stream; posts follow, newest first. */
+export const home: Chapter = {
+  kind: "home",
+  slug: "",
+  title: "Home",
+  description: "Essays and notes.",
+  date: "",
+  minutes: 0,
+  load: () => import("~/pages/home.mdx"),
+};
+
+export const chapters: Chapter[] = [home, ...posts];
+
+export type ChapterBody = MDXContent;
 
 export const indexOfSlug = (slug: string | undefined) =>
   slug === undefined ? 0 : chapters.findIndex((c) => c.slug === slug);

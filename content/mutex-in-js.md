@@ -124,8 +124,7 @@ const mutex = new Mutex(); // [!code ++]
 const Authenticator = {
   // ...
   async getToken() {
-    await mutex.runExclusive(async () => {
-      // [!code ++]
+    await mutex.runExclusive(async () => { // [!code ++]
       if (!token || this.expired) {
         console.log("[Authenticator] retrieving new token…");
         const res = await fetch(constants.ANALYTICS_AUTHENTICATION_ENDPOINT, {

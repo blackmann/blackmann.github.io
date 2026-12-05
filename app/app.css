@@ -19,10 +19,10 @@
   --font-heading: "Fraunces Variable", ui-serif, Georgia, serif;
   --font-body: "Literata Variable", ui-serif, Georgia, serif;
   --font-code:
-    "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+    "Maple Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --heading-weight: 600;
   --heading-tracking: -0.02em;
-  --prose-size: 1.125rem;
+  --prose-size: 1.0625rem;
   --prose-leading: 1.7;
   color-scheme: light dark;
 }
@@ -145,7 +145,7 @@ body {
 
 .chapter-header h1 {
   font-family: var(--font-heading);
-  font-size: 2.25rem;
+  font-size: 2rem;
   line-height: 1.12;
   font-weight: var(--heading-weight);
   letter-spacing: var(--heading-tracking);
@@ -161,7 +161,7 @@ body {
 .chapter-description {
   margin-top: 12px;
   font-family: var(--font-body);
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   color: var(--muted);
   text-wrap: pretty;
 }
@@ -371,22 +371,123 @@ body {
   background: var(--surface);
   font-family: var(--font-code);
   font-size: 0.8em;
+  font-weight: 500;
 }
 
 .prose pre {
+  --pad-x: 18px;
   overflow-x: auto;
-  padding: 16px 18px;
+  padding: 16px 0;
   border-radius: 10px;
   background: var(--surface);
-  font-family: var(--font-code);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  tab-size: 2;
 }
 
 .prose pre code {
+  display: block;
+  min-width: max-content;
   padding: 0;
   background: none;
   font-size: inherit;
+}
+
+/* ---------- syntax highlighting (Shiki) ----------
+   Shiki writes both themes' colours as variables; pick one per scheme.
+   The block keeps the site's own surface colour rather than the theme's. */
+
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+  text-decoration: var(--shiki-light-text-decoration);
+}
+
+@media (prefers-color-scheme: dark) {
+  .shiki,
+  .shiki span {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+    font-weight: var(--shiki-dark-font-weight);
+    text-decoration: var(--shiki-dark-text-decoration);
+  }
+}
+
+.shiki .line {
+  --tint: transparent;
+  display: inline-block;
+  width: 100%;
+  padding-inline: 0 var(--pad-x);
+  background: var(--tint);
+}
+
+/* Empty lines still take a full line height. */
+.shiki .line:empty::after {
+  content: " ";
+}
+
+/* Line numbers, from a counter so they are never copied with the code.
+   Sticky, so they stay put while a long line scrolls sideways under them;
+   the gutter is opaque (surface + the line's tint) to hide what passes. */
+.shiki code {
+  counter-reset: line;
+}
+
+.shiki .line::before {
+  counter-increment: line;
+  content: counter(line);
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: inline-block;
+  box-sizing: content-box;
+  width: calc(var(--ln-digits, 1) * 1ch);
+  padding-inline: var(--pad-x) 1.25rem;
+  text-align: right;
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+  background:
+    linear-gradient(var(--tint), var(--tint)),
+    var(--surface);
+  box-shadow: var(--stripe, none);
+  user-select: none;
+}
+
+.shiki[data-lines="1"] .line {
+  padding-left: var(--pad-x);
+}
+
+.shiki[data-lines="1"] .line::before {
+  display: none;
+}
+
+/* // [!code highlight], // [!code ++], // [!code --] */
+.shiki .line.highlighted {
+  --tint: color-mix(in srgb, #f5b400 14%, transparent);
+}
+
+.shiki .line.diff.add {
+  --tint: color-mix(in srgb, #2ea043 13%, transparent);
+  --stripe: inset 2px 0 #2ea043;
+}
+
+.shiki .line.diff.remove {
+  --tint: color-mix(in srgb, #e5484d 12%, transparent);
+  --stripe: inset 2px 0 #e5484d;
+}
+
+.shiki[data-lines="1"] .line.diff {
+  box-shadow: var(--stripe);
+}
+
+.shiki .line.diff.remove > span {
+  opacity: 0.7;
+}
+
+.shiki .line.highlighted::before,
+.shiki .line.diff::before {
+  color: var(--muted);
 }
 
 .prose hr {
@@ -398,12 +499,15 @@ body {
   border-radius: 10px;
 }
 
-/* ---------- pages menu ---------- */
+/* ---------- pages menu (narrow screens) ----------
+   The current page's title, pinned across the top; opens a list. */
 
 .pages-menu {
   position: fixed;
-  top: 16px;
-  left: 16px;
+  top: 12px;
+  left: 12px;
+  /* --content-w (set by pull.ts) excludes the page's scrollbar. */
+  width: calc(var(--content-w, 100vw) - 24px);
   z-index: 10;
 }
 
@@ -412,19 +516,38 @@ body {
   z-index: 2;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 7px 12px;
+  width: 100%;
+  padding: 9px 16px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--bg);
-  font-size: 0.8125rem;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.06);
+  font-size: 0.875rem;
   font-weight: 500;
+  text-align: left;
   cursor: pointer;
 }
 
-.pages-count {
+.pages-current {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pages-chevron {
+  flex: none;
+  font-size: 0.75em;
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  transition: rotate 0.2s;
+}
+
+.pages-button[aria-expanded="true"] .pages-chevron {
+  rotate: 180deg;
 }
 
 .pages-backdrop {
@@ -437,22 +560,22 @@ body {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
+  right: 0;
   z-index: 2;
-  width: min(320px, calc(100vw - 32px));
-  max-height: min(70vh, 520px);
+  max-height: min(70dvh, 520px);
   overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--bg);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
 }
 
 .pages-list a {
   display: block;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 0.875rem;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.9375rem;
   line-height: 1.35;
   color: var(--muted);
 }
@@ -463,3 +586,354 @@ body {
   color: var(--fg);
 }
 
+/* ---------- pages dial (wide screens) ----------
+   A plain scrolling list; the current page rests in the middle. */
+
+.dial {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  .pages-menu {
+    display: none;
+  }
+
+  .dial {
+    --dial-h: min(64dvh, 468px);
+    position: fixed;
+    top: 50%;
+    left: 16px;
+    z-index: 10;
+    display: block;
+    width: 240px;
+    translate: 0 -50%;
+  }
+
+  .dial-track {
+    position: relative;
+    height: var(--dial-h);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: calc((var(--dial-h) - 36px) / 2);
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    /* The ends of the dial fade out. */
+    mask-image: linear-gradient(
+      transparent,
+      #000 14%,
+      #000 86%,
+      transparent
+    );
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  .dial-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dial-track[data-ready] {
+    opacity: 1;
+  }
+
+  .dial-item {
+    height: 36px;
+    scroll-snap-align: center;
+  }
+
+  .dial-item a {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding-inline: 26px 8px; /* room for the dot */
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    transition: color 0.2s;
+  }
+
+  .dial-item a:hover,
+  .dial-item a:focus-visible {
+    color: var(--fg);
+    outline: none;
+  }
+
+  /* Holds still in the middle while the titles scroll past. */
+  .dial-dot {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+    z-index: 1;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--muted) 60%, transparent);
+    translate: 0 -50%;
+    pointer-events: none;
+    transition:
+      background-color 0.25s,
+      scale 0.25s;
+  }
+
+  .dial[data-on] .dial-dot {
+    background: var(--accent);
+    scale: 1.15;
+  }
+
+  .dial-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .dial-item a[aria-current="page"] {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dial-track {
+    transition: none;
+  }
+}
+
+/* ---------- footnotes and sidenotes ----------
+   rehype-sidenotes.ts puts a copy of each footnote right after its
+   reference. Wide screens float it into the right margin, level with the
+   reference; narrow screens use the list at the end instead. */
+
+.prose sup {
+  line-height: 0;
+  font-family: var(--font-ui);
+  font-size: 0.7em;
+  font-weight: 500;
+}
+
+.prose sup a {
+  padding-inline: 0.1em;
+  text-decoration: none;
+}
+
+.sidenote {
+  display: none;
+}
+
+.prose .footnotes {
+  margin-top: 3.5em;
+  padding-top: 1.5em;
+  border-top: 1px solid var(--line);
+  font-size: 0.875em;
+  color: var(--muted);
+}
+
+.prose .footnotes ol {
+  padding-left: 1.2em;
+}
+
+.prose .footnotes a[data-footnote-backref] {
+  text-decoration: none;
+}
+
+.prose .footnotes li:target {
+  color: var(--fg);
+}
+
+@media (min-width: 1200px) {
+  .prose {
+    --sidenote-w: 220px;
+    --sidenote-gap: 40px;
+  }
+
+  .sidenote {
+    display: block;
+    position: relative;
+    float: right;
+    clear: right;
+    width: var(--sidenote-w);
+    /* Pushed fully out of the column, so it never narrows the text. */
+    margin-right: calc(-1 * (var(--sidenote-w) + var(--sidenote-gap)));
+    margin-bottom: 1em;
+    font-family: var(--font-body);
+    font-size: 0.8125rem;
+    font-style: normal;
+    line-height: 1.55;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+    transition: color 0.15s;
+  }
+
+  .sidenote-num {
+    margin-right: 0.4em;
+    font-family: var(--font-ui);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--accent);
+    vertical-align: 0.15em;
+  }
+
+  .sidenote-p + .sidenote-p {
+    display: block;
+    margin-top: 0.5em;
+  }
+
+  .sidenote a {
+    color: inherit;
+    text-decoration-color: var(--line);
+  }
+
+  sup:hover + .sidenote {
+    color: var(--fg);
+  }
+
+  /* The list stays for screen readers; the sidenotes are aria-hidden. */
+  .prose .footnotes {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------- home ---------- */
+
+.home {
+  padding-top: 140px;
+}
+
+.home .prose h1 {
+  margin-top: 0.35em;
+  font-family: var(--font-heading);
+  font-size: 2.5rem;
+  line-height: 1.08;
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.home .prose h1 + p {
+  font-size: 1.125rem;
+  color: var(--muted);
+}
+
+.home-eyebrow {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.home-hint {
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* ---------- MDX components ---------- */
+
+/* <Highlight>: marker stroke under the words, tilted emoji badge. Muted
+   until hovered or focused. */
+.highlight {
+  --mark: color-mix(in srgb, #10b981 45%, transparent);
+  --mark-on: color-mix(in srgb, #10b981 70%, transparent);
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  color: var(--fg);
+  outline: none;
+}
+
+.highlight--yellow {
+  --mark: color-mix(in srgb, #fde047 55%, transparent);
+  --mark-on: color-mix(in srgb, #fde047 80%, transparent);
+}
+
+.highlight--fire {
+  --mark: color-mix(in srgb, #fb923c 50%, transparent);
+  --mark-on: color-mix(in srgb, #fb923c 75%, transparent);
+}
+
+.highlight-text {
+  position: relative;
+  z-index: 0;
+}
+
+.highlight-text::after {
+  content: "";
+  position: absolute;
+  inset: auto -0.2em 0 -0.25em;
+  z-index: -1;
+  height: 0.45em;
+  border-radius: 0.3em;
+  background: var(--mark);
+  filter: grayscale(1);
+  transform: rotate(-2deg) skewX(-8deg);
+  transition:
+    filter 0.3s,
+    transform 0.3s,
+    background 0.3s;
+}
+
+.highlight-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border: 1px solid var(--line);
+  border-radius: 0.35em;
+  background: var(--surface);
+  font-size: 0.8em;
+  line-height: 1;
+  filter: grayscale(1);
+  transform: rotate(-8deg);
+  transition:
+    filter 0.3s,
+    transform 0.3s;
+}
+
+.highlight:is(:hover, :focus-visible) .highlight-text::after {
+  background: var(--mark-on);
+  filter: none;
+  transform: rotate(-1deg) skewX(-8deg);
+}
+
+.highlight:is(:hover, :focus-visible) .highlight-badge {
+  filter: none;
+  transform: rotate(0);
+}
+
+/* <Ticker>: cycles words; click to pause. */
+.ticker {
+  display: inline-block;
+  padding: 0 0.15em;
+  border-bottom: 1.5px dashed var(--line);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ticker-word {
+  display: inline-block;
+  animation: ticker-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ticker-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em);
+    filter: blur(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-word {
+    animation: none;
+  }
+}

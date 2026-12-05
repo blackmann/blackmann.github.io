@@ -1,9 +1,18 @@
+import { fileURLToPath } from "node:url";
 import mdx from "@mdx-js/rollup";
+import rehypeShiki from "@shikijs/rehype";
+import {
+  transformerNotationDiff,
+  transformerNotationHighlight,
+} from "@shikijs/transformers";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import remarkFrontmatter from "remark-frontmatter";
+import remarkGfm from "remark-gfm";
+import type { ShikiTransformer } from "shiki";
 import { defineConfig, type Plugin } from "vite";
 import { CONTENT_DIR, readChapters } from "./content.ts";
+import rehypeSidenotes from "./rehype-sidenotes.ts";
 
 // `virtual:chapters` is the ordered manifest: metadata for every page up
 // front, plus a lazy import for each page's compiled MDX (one chunk per page).
@@ -34,14 +43,51 @@ function chapters(): Plugin {
   };
 }
 
+// Lets CSS size the line-number gutter to the widest number, and hide it for
+// one-line snippets.
+const lineCount: ShikiTransformer = {
+  name: "line-count",
+  pre(node) {
+    const lines = this.lines.length;
+    node.properties["data-lines"] = lines;
+    node.properties.style =
+      `${node.properties.style ?? ""};--ln-digits:${String(lines).length}`;
+  },
+};
+
 export default defineConfig({
   plugins: [
     chapters(),
-    mdx({ remarkPlugins: [remarkFrontmatter] }),
+    mdx({
+      remarkPlugins: [remarkFrontmatter, remarkGfm],
+      rehypePlugins: [
+        [
+          rehypeShiki,
+          {
+            // Same themes as blackmann.github.io.
+            themes: { light: "snazzy-light", dark: "vitesse-dark" },
+            // Colours go into --shiki-light / --shiki-dark; app.css picks one.
+            defaultColor: false,
+            defaultLanguage: "text",
+            fallbackLanguage: "text",
+            addLanguageClass: true,
+            lazy: true,
+            transformers: [
+              transformerNotationDiff(),
+              transformerNotationHighlight(),
+              lineCount,
+            ],
+          },
+        ],
+        rehypeSidenotes,
+      ],
+    }),
     tailwindcss(),
     reactRouter(),
   ],
   resolve: {
     tsconfigPaths: true,
+    // tsconfig paths only cover TS files; MDX imports need the alias too.
+    alias: { "~": fileURLToPath(new URL("./app", import.meta.url)) },
   },
 });

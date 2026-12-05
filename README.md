@@ -19,7 +19,7 @@ npx serve build/client
 - `app/routes.ts` — a layout route holds the reader; `/` and `/:slug` are
   empty children that only provide `<title>` and meta tags. The reader
   therefore stays mounted across page turns.
-- `app/components/Reader.tsx` — shows one page at a time inside its own
+- `app/components/reader.tsx` — shows one page at a time inside its own
   scroll container (`.scroller`), so the scrollbar is that page's alone and
   the browser never rubber-bands the document. A card of the next page peeks
   below the end of the page; a card of the previous page waits above the top.

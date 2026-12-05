@@ -1,5 +1,5 @@
 import { useParams } from "react-router";
-import { Reader } from "~/components/Reader";
+import { Reader } from "~/components/reader";
 import { indexOfSlug } from "~/lib/chapters";
 
 export default function ReaderLayout() {

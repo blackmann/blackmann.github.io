@@ -1,10 +1,19 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import { chapters, preload } from "~/lib/chapters";
 
 export function PagesMenu({ currentIndex }: { currentIndex: number }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const list = useRef<HTMLOListElement>(null);
+
+  // Open with the current page in view.
+  useEffect(() => {
+    if (!open) return;
+    list.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: "center" });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -34,16 +43,17 @@ export function PagesMenu({ currentIndex }: { currentIndex: number }) {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        Pages
-        <span className="pages-count">
-          {currentIndex + 1}/{chapters.length}
+        <span className="sr-only">Pages: </span>
+        <span className="pages-current">{chapters[currentIndex].title}</span>
+        <span className="pages-chevron" aria-hidden>
+          ▾
         </span>
       </button>
 
       {open && (
         <>
           <div className="pages-backdrop" onClick={() => setOpen(false)} />
-          <ol className="pages-list">
+          <ol ref={list} className="pages-list">
             {chapters.map((chapter, index) => (
               <li key={chapter.slug}>
                 <a

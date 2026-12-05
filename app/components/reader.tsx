@@ -10,7 +10,9 @@ import {
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { chapters, preload } from "~/lib/chapters";
 import { createPull, type Dir } from "~/lib/pull";
-import { PagesMenu } from "./PagesMenu";
+import { mdxComponents } from "./mdx";
+import { PagesDial } from "./pages-dial";
+import { PagesMenu } from "./pages-menu";
 
 // Marks a navigation that came from pulling a card in, so the new page does
 // not play its own entrance on top of the card animation.
@@ -133,6 +135,7 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
   return (
     <div ref={root} className="reader">
       <PagesMenu currentIndex={routeIndex} />
+      <PagesDial currentIndex={routeIndex} />
 
       <div ref={scroller} className="scroller" tabIndex={-1}>
         {prev !== null && (
@@ -200,6 +203,17 @@ function ChapterView({
   body: "suspend" | boolean;
 }) {
   const chapter = chapters[index];
+  if (chapter.kind === "home") {
+    return (
+      <article className="chapter home column" data-slug={chapter.slug}>
+        {body && (
+          <Suspense fallback={null}>
+            <ChapterBody index={index} />
+          </Suspense>
+        )}
+      </article>
+    );
+  }
   return (
     <article className="chapter column" data-slug={chapter.slug}>
       <header className="chapter-header">
@@ -230,7 +244,7 @@ function ChapterBody({ index }: { index: number }) {
   const Body = use(preload(index));
   return (
     <div className="prose">
-      <Body />
+      <Body components={mdxComponents} />
     </div>
   );
 }

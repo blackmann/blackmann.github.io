@@ -11,7 +11,8 @@ import "@fontsource-variable/fraunces/opsz.css";
 import "@fontsource-variable/literata/opsz.css";
 import "@fontsource-variable/literata/opsz-italic.css";
 import "@fontsource-variable/inter/opsz.css";
-import "@fontsource-variable/jetbrains-mono/wght.css";
+import "@fontsource/maple-mono/500.css";
+import "@fontsource/maple-mono/500-italic.css";
 import "./app.css";
 
 export function Layout({ children }: { children: React.ReactNode }) {

@@ -1,0 +1,151 @@
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { useNavigate } from "react-router";
+import { chapters, preload } from "~/lib/chapters";
+
+const ITEM = 36; // px; keep in sync with .dial-item height
+const RETURN_MS = 1400; // after the pointer leaves, swing back to the current page
+
+/**
+ * Every page as a list at the left edge (wide screens only). A dot holds
+ * still in the middle and the titles scroll past it: it is lit when the
+ * current page is there, grey when browsing others. The ends fade out.
+ * Scrolling over it browses without navigating; clicking a title goes there.
+ */
+export function PagesDial({ currentIndex }: { currentIndex: number }) {
+  const navigate = useNavigate();
+  const dial = useRef<HTMLElement>(null);
+  const track = useRef<HTMLOListElement>(null);
+  const first = useRef(true);
+  const hovering = useRef(false);
+  const current = useRef(currentIndex);
+  current.current = currentIndex;
+  const glide = useRef<(index: number, animate: boolean) => void>(() => {});
+
+  // A layout effect, so `glide` exists before the first centring below.
+  useLayoutEffect(() => {
+    const el = track.current!;
+    let frame = 0;
+
+    // Light the dot only while the current page is the one in the middle.
+    const sync = () => {
+      const centred = Math.round(el.scrollTop / ITEM);
+      dial.current!.toggleAttribute("data-on", centred === current.current);
+    };
+
+    const stopGlide = () => {
+      if (!frame) return;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      el.style.scrollSnapType = "";
+    };
+
+    // Our own ease rather than scroll-behavior: smooth, so the move has a
+    // consistent feel and snapping cannot cut it short.
+    let goingTo = -1;
+    glide.current = (index, animate) => {
+      const to = index * ITEM;
+      // Already on its way there (a click, then the route change it causes).
+      if (frame && goingTo === to) return;
+      stopGlide();
+      goingTo = to;
+      const from = el.scrollTop;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!animate || reduce || Math.abs(to - from) < 1) {
+        el.scrollTop = to;
+        sync();
+        return;
+      }
+      const steps = Math.abs(to - from) / ITEM;
+      const ms = Math.min(720, 280 + 90 * Math.sqrt(steps));
+      const start = performance.now();
+      el.style.scrollSnapType = "none";
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / ms);
+        const eased = 1 - Math.pow(1 - t, 4); // ease-out quart
+        el.scrollTop = from + (to - from) * eased;
+        if (t < 1) frame = requestAnimationFrame(step);
+        else {
+          frame = 0;
+          el.style.scrollSnapType = "";
+        }
+      };
+      frame = requestAnimationFrame(step);
+    };
+
+    // Wheel over the dial scrolls the dial, never the page behind it, and
+    // takes over from any glide in progress.
+    const onWheel = (event: WheelEvent) => {
+      event.stopPropagation();
+      stopGlide();
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("scroll", sync, { passive: true });
+    el.dataset.ready = "";
+    return () => {
+      stopGlide();
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("scroll", sync);
+    };
+  }, []);
+
+  const centre = (animate: boolean) => glide.current(current.current, animate);
+
+  useLayoutEffect(() => {
+    centre(!first.current);
+    first.current = false;
+  }, [currentIndex]);
+
+  useEffect(() => {
+    let timer = 0;
+    const el = track.current!;
+    const enter = () => {
+      hovering.current = true;
+      window.clearTimeout(timer);
+    };
+    const leave = () => {
+      hovering.current = false;
+      timer = window.setTimeout(() => centre(true), RETURN_MS);
+    };
+    el.addEventListener("pointerenter", enter);
+    el.addEventListener("pointerleave", leave);
+    el.addEventListener("focusout", leave);
+    return () => {
+      window.clearTimeout(timer);
+      el.removeEventListener("pointerenter", enter);
+      el.removeEventListener("pointerleave", leave);
+      el.removeEventListener("focusout", leave);
+    };
+  });
+
+  // Load the page before switching, so the old one stays up until the new
+  // one can be shown in full.
+  const open = (index: number) => async (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button)
+      return;
+    event.preventDefault();
+    glide.current(index, true); // move right away; the page follows
+    if (index === currentIndex) return;
+    await preload(index);
+    navigate(`/${chapters[index].slug}`);
+  };
+
+  return (
+    <nav ref={dial} className="dial" aria-label="Pages">
+      <span className="dial-dot" aria-hidden />
+      <ol ref={track} className="dial-track">
+        {chapters.map((chapter, index) => (
+          <li key={chapter.slug} className="dial-item">
+            <a
+              href={`/${chapter.slug}`}
+              aria-current={index === currentIndex ? "page" : undefined}
+              onClick={open(index)}
+              onFocus={() => glide.current(index, true)}
+            >
+              <span className="dial-title">{chapter.title}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
