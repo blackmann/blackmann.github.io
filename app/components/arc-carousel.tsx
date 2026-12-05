@@ -1,0 +1,267 @@
+import { useEffect, useRef, type ReactNode } from "react";
+
+export type ArcItem = {
+  /** Short label on the card. */
+  label: string;
+  href?: string;
+  /** What goes on the card; a grey placeholder until there is one. */
+  thumb?: ReactNode;
+};
+
+type Props = {
+  items: ArcItem[];
+  /** "smile": the sides rise; "wheel": the sides fall away. */
+  arc?: "smile" | "wheel";
+  label?: string;
+};
+
+const IDLE_MS = 140;
+
+/**
+ * A looping row of cards laid on an arc, centred card first. It is a plain
+ * horizontal scroller with snapping (so wheel, trackpad, touch and keys all
+ * work), and the arc is CSS: each card's place in the row drives its own
+ * lift and tilt (see .arc-shot in app.css). The radius (--arc-k) and the
+ * direction are set there too.
+ *
+ * What CSS can't do is left here: the loop (the items are rendered three
+ * times and the scroll is quietly moved back to the middle copy whenever
+ * it settles in an outer one), dragging with a mouse, the arrows, and the
+ * arc itself in browsers without scroll-driven animations (Firefox).
+ */
+export function ArcCarousel({
+  items,
+  arc = "smile",
+  label = "Things I've made",
+}: Props) {
+  const track = useRef<HTMLDivElement>(null);
+  const n = items.length;
+
+  useEffect(() => {
+    const el = track.current!;
+    const cards = [...el.children] as HTMLElement[];
+    const sign = arc === "smile" ? -1 : 1;
+    const cssArc = CSS.supports("animation-timeline: view()");
+    let frame = 0;
+    let idle = 0;
+
+    const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
+
+    // Only where CSS can't place the cards: the same arc as the CSS, the
+    // radius a multiple (--arc-k) of the row's width plus a card.
+    const layout = () => {
+      frame = 0;
+      if (cssArc) return;
+      const k = parseFloat(getComputedStyle(el).getPropertyValue("--arc-k")) || 1.3;
+      const R = k * (el.clientWidth + cards[0].offsetWidth);
+      const mid = el.scrollLeft + el.clientWidth / 2;
+      for (const card of cards) {
+        const x = card.offsetLeft + card.offsetWidth / 2 - mid;
+        const cx = Math.max(-R + 1, Math.min(R - 1, x));
+        const lift = R - Math.sqrt(R * R - cx * cx);
+        const tilt = (Math.asin(cx / R) * 180) / Math.PI;
+        // On the inner layer: the card itself is the snap target, and the
+        // browser measures snap points on the transformed box.
+        (card.firstElementChild as HTMLElement).style.transform =
+          `translateY(${sign * lift}px) rotate(${sign * tilt}deg)`;
+      }
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(layout);
+    };
+
+    // A finger on the track: a pause mid-swipe is not the scroll settling.
+    let touching = false;
+
+    // Settled in an outer copy: jump to the same card in the middle one.
+    // The copies are identical, so the jump cannot be seen, as long as the
+    // arc is redrawn for the new position in the same frame; never while
+    // a finger or the mouse is still holding the row.
+    const recentre = () => {
+      if (touching || drag) return;
+      const set = step() * n;
+      let by = 0;
+      if (el.scrollLeft < set * 0.5) by = set;
+      else if (el.scrollLeft > set * 1.5) by = -set;
+      if (!by) return;
+      el.scrollLeft += by;
+      cancelAnimationFrame(frame);
+      layout();
+    };
+    const onScroll = () => {
+      schedule();
+      window.clearTimeout(idle);
+      idle = window.setTimeout(recentre, IDLE_MS);
+    };
+    const onTouchStart = () => {
+      touching = true;
+    };
+    const onTouchEnd = () => {
+      touching = false;
+      // Momentum and snapping scroll on from here and re-arm it; if the
+      // row was already still, there is nothing more coming.
+      window.clearTimeout(idle);
+      idle = window.setTimeout(recentre, IDLE_MS);
+    };
+
+    // Start on the first item of the middle copy.
+    const first = cards[n];
+    el.scrollLeft = first.offsetLeft + first.offsetWidth / 2 - el.clientWidth / 2;
+    layout();
+
+    // Dragging with a mouse or pen spins it (touch already scrolls natively).
+    // Snapping is off while held, so the row follows the pointer; on release
+    // it keeps going with the throw and settles on the nearest card.
+    let drag: { id: number; x: number; t: number; v: number; moved: number } | null = null;
+    let settle = 0;
+
+    const snapOn = () => {
+      window.clearTimeout(settle);
+      el.removeEventListener("scrollend", snapOn);
+      el.removeAttribute("data-dragging");
+    };
+    const nearest = (left: number) => {
+      let best = left;
+      let gap = Infinity;
+      for (const card of cards) {
+        const at = card.offsetLeft + card.offsetWidth / 2 - el.clientWidth / 2;
+        if (Math.abs(at - left) < gap) {
+          gap = Math.abs(at - left);
+          best = at;
+        }
+      }
+      return best;
+    };
+
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType === "touch" || event.button !== 0) return;
+      snapOn();
+      drag = { id: event.pointerId, x: event.clientX, t: event.timeStamp, v: 0, moved: 0 };
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x;
+      const dt = Math.max(1, event.timeStamp - drag.t);
+      drag.moved += Math.abs(dx);
+      if (drag.moved > 4 && !el.hasAttribute("data-dragging")) {
+        el.setAttribute("data-dragging", "");
+        el.setPointerCapture(drag.id);
+      }
+      if (!el.hasAttribute("data-dragging")) return;
+      el.scrollLeft -= dx;
+      // Smoothed px/ms, for the throw.
+      drag.v = 0.8 * (dx / dt) + 0.2 * drag.v;
+      drag.x = event.clientX;
+      drag.t = event.timeStamp;
+    };
+    const onUp = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const { v, t, moved } = drag;
+      drag = null;
+      if (moved <= 4) return;
+      // A pause before letting go is not a throw.
+      const throwV = event.timeStamp - t > 80 ? 0 : v;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollTo({
+        left: nearest(el.scrollLeft - throwV * 260),
+        behavior: reduce ? "auto" : "smooth",
+      });
+      el.addEventListener("scrollend", snapOn);
+      settle = window.setTimeout(snapOn, 900); // where scrollend is missing
+    };
+    // A drag is not a click on the card under it.
+    const onClick = (event: MouseEvent) => {
+      if (el.hasAttribute("data-dragging")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    const noNativeDrag = (event: DragEvent) => event.preventDefault();
+
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+    el.addEventListener("click", onClick, true);
+    el.addEventListener("dragstart", noNativeDrag);
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchend", onTouchEnd);
+    el.addEventListener("touchcancel", onTouchEnd);
+
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const resize = new ResizeObserver(schedule);
+    resize.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(idle);
+      snapOn();
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      el.removeEventListener("click", onClick, true);
+      el.removeEventListener("dragstart", noNativeDrag);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+      el.removeEventListener("scroll", onScroll);
+      resize.disconnect();
+    };
+  }, [arc, n]);
+
+  const move = (by: number) => () => {
+    const el = track.current!;
+    const cards = el.children;
+    const step = (cards[1] as HTMLElement).offsetLeft - (cards[0] as HTMLElement).offsetLeft;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: by * step, behavior: reduce ? "auto" : "smooth" });
+  };
+
+  return (
+    <section className="arc" data-arc={arc} aria-roledescription="carousel" aria-label={label}>
+      <button type="button" className="arc-arrow arc-prev" aria-label="Previous" onClick={move(-1)}>
+        <Chevron d="m15 6-6 6 6 6" />
+      </button>
+      <button type="button" className="arc-arrow arc-next" aria-label="Next" onClick={move(1)}>
+        <Chevron d="m9 6 6 6-6 6" />
+      </button>
+
+      <div ref={track} className="arc-track" tabIndex={0}>
+        {[0, 1, 2].flatMap((copy) =>
+          items.map((item, i) => {
+            const clone = copy !== 1;
+            const body = (
+              <div className="arc-shot">
+                {item.thumb}
+                <span className="arc-label">{item.label}</span>
+              </div>
+            );
+            return item.href ? (
+              <a
+                key={`${copy}-${i}`}
+                className="arc-card"
+                href={item.href}
+                aria-hidden={clone || undefined}
+                tabIndex={clone ? -1 : undefined}
+              >
+                {body}
+              </a>
+            ) : (
+              <div key={`${copy}-${i}`} className="arc-card" aria-hidden={clone || undefined}>
+                {body}
+              </div>
+            );
+          }),
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Chevron({ d }: { d: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={d} />
+    </svg>
+  );
+}

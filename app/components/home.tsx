@@ -1,21 +1,39 @@
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { indexOfSlug, preload } from "~/lib/chapters";
-import { Bleed, Wide } from "../mdx/bleed";
+import { Bleed, Wide } from "./bleed";
 import { ArcCarousel, type ArcItem } from "./arc-carousel";
 import { HelloSvg } from "./hello";
 import { ProudlyGhanaian } from "./proudly-ghanaian";
+import { Shot } from "./shot";
 
-/** Placeholders until there are thumbnails: projects, and CAD drawings. */
+/**
+ * Apps I've made. An app's slide is a <Shot>: its screenshots go in
+ * public/made/ as <name>-light.png and <name>-dark.png (pass them as
+ * light/dark); until then the card stays a grey placeholder. `bg` takes any CSS
+ * background to replace the default gradient for one slide.
+ */
 const MADE: ArcItem[] = [
-  { label: "chat" },
-  { label: "CAD" },
-  { label: "tables" },
-  { label: "OTR" },
-  { label: "CAD" },
-  { label: "gitflow" },
-  { label: "Adeton" },
-  { label: "CAD" },
+  {
+    label: "chat",
+    thumb: <Shot device="desktop" light="/made/chat-light.png" dark="/made/chat-dark.png" alt="Chat, a coding agent IDE" />,
+  },
+  {
+    label: "tables",
+    thumb: <Shot device="desktop" light="/made/tables-light.png" dark="/made/tables-dark.png" alt="Tables, a database client" />,
+  },
+  {
+    label: "OTR",
+    thumb: <Shot device="phone" light="/made/otr-light.png" dark="/made/otr-dark.png" alt="OTR, a map of people and events nearby" />,
+  },
+  {
+    label: "gitflow",
+    thumb: <Shot device="desktop" light="/made/gitflow-light.png" dark="/made/gitflow-dark.png" alt="Gitflow, a GitHub client" />,
+  },
+  {
+    label: "clean-sheet",
+    thumb: <Shot device="phone" light="/made/clean-sheet-light.png" dark="/made/clean-sheet-dark.png" alt="Clean Sheet, a bookkeeping app for small businesses" />,
+  },
 ];
 
 /**
@@ -34,46 +52,17 @@ export function Home() {
               I'm fascinated by the universe 🌠. Its vastness and infinity;{" "}
               <span className="home-pink">let me show you</span>.{" "}
               <span className="home-muted">Anyways,</span> my name is De-Great.
-              A super-creative ex-programmer now frying plantain and exploring
-              electrical engineering.
+              A super-creative ex-programmer exploring
+              electrical/robotics engineering.
             </h2>
             <p className="home-muted">
               Welcome to my site. Over here, you'd find posts on anything I'm
-              interested in. In an attempt to still keep this relic of a skill
-              called <span className="home-underline">programming</span>, this
-              site is 100% hand-written — no AI <Bolt />.
+              interested in. <Bolt />
             </p>
             <ProudlyGhanaian />
           </section>
 
-          <section>
-            <h2 className="home-lead">
-              My compass <CompassIcon />
-            </h2>
-            <p className="home-muted">
-              Over the years, I've put so much thought into why some people have
-              no direction in life — more especially in my country, Ghana 🇬🇭.
-              I've debated it severally with different people. And the
-              conclusion still stands
-            </p>
-            <p>
-              Inspiration <Fire />
-              <span className="home-muted">— people lack this</span>.{" "}
-              <span className="home-muted">
-                Even worse, we have very few people in the business of
-                inspiring.
-              </span>
-            </p>
-            <p className="home-muted">
-              From inspiration, people can learn what they're capable of. They
-              begin to understand how nothing is impossible as everything around
-              us was made by someone just like them.
-            </p>
-            <PageLink slug="gravitate-to-purpose" className="home-case">
-              <NotesIcon />
-              Here's my case —
-            </PageLink>
-          </section>
+          
         </div>
       </Wide>
 

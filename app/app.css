@@ -509,6 +509,8 @@ body {
    The current page's title, pinned across the top; opens a list. */
 
 .pages-menu {
+  --glass-rim: 0.75;
+  --glass-lift: 1.04;
   position: fixed;
   top: 12px;
   /* Centred over the page; --content-w (set by pull.ts) excludes the
@@ -528,17 +530,37 @@ body {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 9px 16px;
-  border: 1px solid var(--line);
+  padding: 14px 18px;
+  border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.06);
+  /* Glass: mostly clear, so the page shows through blurred and a little
+     richer; a soft glow inside the top, and a shadow to lift it off the
+     page. No outline. */
+  background: color-mix(in srgb, var(--bg) 42%, transparent);
+  backdrop-filter: blur(14px) saturate(1.9) brightness(var(--glass-lift));
+  -webkit-backdrop-filter: blur(14px) saturate(1.9) brightness(var(--glass-lift));
+  box-shadow:
+    inset 0 6px 12px -6px rgb(255 255 255 / calc(var(--glass-rim) * 0.5)),
+    0 8px 24px rgb(0 0 0 / 0.1),
+    0 1px 3px rgb(0 0 0 / 0.06);
   font-size: 0.875rem;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  /* Gives under a press and springs back, like a drop. */
+  transition: scale 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.pages-button:active {
+  scale: 0.96 0.94;
+  transition-duration: 0.12s;
+  transition-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pages-button {
+    transition: none;
+  }
 }
 
 /* Fills from the left as the page is read (--read, 0 to 1, set by the
@@ -549,7 +571,7 @@ body {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
   clip-path: inset(0 calc((1 - var(--read, 0)) * 100%) 0 0);
   pointer-events: none;
 }
@@ -566,7 +588,22 @@ body {
   }
 }
 
+.pages-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.pages-dot {
+  width: 8px;
+  height: 8px;
+  margin: 2px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .pages-current {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -599,11 +636,40 @@ body {
   z-index: 2;
   max-height: min(70dvh, 520px);
   overflow-y: auto;
+  overscroll-behavior: contain; /* its scroll never passes to the page */
   padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--bg);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+  border: 0;
+  border-radius: 22px;
+  /* The same glass, thicker: a list has to stay readable over the page. */
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(24px) saturate(1.9) brightness(var(--glass-lift));
+  -webkit-backdrop-filter: blur(24px) saturate(1.9) brightness(var(--glass-lift));
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / var(--glass-rim)),
+    inset 0 0 0 1px color-mix(in srgb, var(--fg) 9%, transparent),
+    0 16px 40px rgb(0 0 0 / 0.16);
+  transform-origin: 50% 0;
+  animation: glass-open 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+@keyframes glass-open {
+  from {
+    opacity: 0;
+    scale: 0.92 0.8;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .pages-menu {
+    --glass-rim: 0.22;
+    --glass-lift: 1.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pages-list {
+    animation: none;
+  }
 }
 
 .pages-list a {
@@ -617,7 +683,7 @@ body {
 
 .pages-list a:hover,
 .pages-list a[aria-current="page"] {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
   color: var(--fg);
 }
 
@@ -858,7 +924,7 @@ body {
 }
 
 /* ---------- home ----------
-   app/components/home: a hello that leaves a dot, two cells and a curved
+   app/components/home.tsx: a hello that leaves a dot, two cells and a curved
    carousel. Direction from blackmann/nuevo, in the site's fonts. */
 
 .home {
@@ -925,6 +991,20 @@ body {
   opacity: 0;
   cursor: pointer;
   animation: hello-dot-in 600ms 6500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Dark mode: green through a deep emerald, ending in a near-black with a
+   trace of that emerald, so the bottom of the dot melts into the page
+   while the colour keeps its depth. Mixed in oklab, so it stays clean. */
+@media (prefers-color-scheme: dark) {
+  .hello-dot {
+    background: linear-gradient(
+      in oklab to bottom,
+      #22c55e,
+      #065f46 60%,
+      color-mix(in oklab, #065f46 18%, var(--bg))
+    );
+  }
 }
 
 @keyframes hello-out {
@@ -1025,7 +1105,24 @@ body {
 .arc {
   --card-w: min(420px, 78vw);
   --lift-room: 90px;
+  /* The arc's radius, as a multiple of the distance a card travels across
+     the row (the row's width plus a card): larger is flatter. A multiple
+     rather than a length, because CSS cannot divide a length by a length
+     and the arc needs x / R. Phones get a flatter one. */
+  --arc-k: 1.3;
+  --arc-sign: -1; /* "smile": the sides rise */
   position: relative;
+  container-type: inline-size; /* 100cqw: the row's width */
+}
+
+.arc[data-arc="wheel"] {
+  --arc-sign: 1; /* the sides fall away */
+}
+
+@media (max-width: 720px) {
+  .arc {
+    --arc-k: 2.4;
+  }
 }
 
 .arc-track {
@@ -1050,6 +1147,16 @@ body {
   padding-block: 28px var(--lift-room);
 }
 
+.arc-track {
+  cursor: grab;
+  user-select: none;
+}
+
+.arc-track[data-dragging] {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
+
 .arc-track::-webkit-scrollbar {
   display: none;
 }
@@ -1060,10 +1167,10 @@ body {
   scroll-snap-align: center;
   color: inherit;
   text-decoration: none;
-  will-change: transform;
 }
 
 .arc-shot {
+  will-change: transform;
   display: grid;
   place-items: end start;
   aspect-ratio: 4 / 3;
@@ -1071,10 +1178,88 @@ body {
   border-radius: 18px;
   background: color-mix(in srgb, var(--fg) 8%, var(--bg));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 5%, transparent);
+  position: relative;
   overflow: hidden;
 }
 
+/* A slide in the carousel (components/shot.tsx): background, device and
+   screenshot are separate layers. Measured in the card's own units, so it
+   scales with it: on a 1200×900 card the window starts 200px down with
+   100px either side, the phone 170px down and 390px wide. */
+/* Light mode: a whitish slide, a shade off the page so the card still
+   reads as a card. */
+.shot {
+  /* Stone: 100 down to 200. */
+  --shot-bg: linear-gradient(170deg, #f5f5f4 0%, #eeedec 55%, #e7e5e4 100%);
+  --shot-shadow: rgb(28 25 23 / 0.16);
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  overflow: hidden;
+  background: var(--shot-bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .shot {
+    /* Neutral: 800 down to 900, a shade above the page. */
+    --shot-bg: linear-gradient(170deg, #262626 0%, #1f1f1f 55%, #171717 100%);
+    --shot-shadow: rgb(0 0 0 / 0.5);
+  }
+}
+
+.shot-device {
+  position: absolute;
+  overflow: hidden;
+}
+
+.shot-device img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.shot[data-device="desktop"] .shot-device {
+  top: 22.22cqh;
+  left: 8.333cqw;
+  right: 8.333cqw;
+  border-radius: 1.2cqw;
+  box-shadow:
+    0 2.5cqw 6.5cqw var(--shot-shadow),
+    0 0 0 1px rgb(0 0 0 / 0.08);
+}
+
+.shot[data-device="phone"] .shot-device {
+  top: 18.89cqh;
+  left: 50%;
+  width: 32.5cqw;
+  translate: -50%;
+  padding: 1cqw;
+  border-radius: 4.8cqw;
+  background: #111;
+  box-shadow:
+    0 2.5cqw 6.5cqw var(--shot-shadow),
+    inset 0 0 0 2px #333;
+}
+
+.shot[data-device="phone"] .shot-device img {
+  border-radius: 3.8cqw;
+}
+
+.shot-island {
+  position: absolute;
+  top: 2cqw;
+  left: 50%;
+  translate: -50%;
+  width: 10cqw;
+  height: 2.8cqw;
+  border-radius: 99px;
+  background: #000;
+}
+
 .arc-label {
+  position: relative; /* above a .shot */
+  z-index: 1;
   padding: 2px 10px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg) 65%, transparent);
@@ -1111,6 +1296,50 @@ body {
 
 .arc-next {
   right: calc(50% - var(--card-w) / 2 - 52px);
+}
+
+/* The arc, in CSS: each card's place in the row drives its own lift and
+   tilt as it scrolls, with no script running per frame. --arc-p goes from
+   0 (the card entering at the right edge) through 0.5 (centred) to 1
+   (leaving at the left), so x / R = (0.5 − p) / k, and a card at that
+   point on a circle of radius R is lifted R − √(R² − x²) and turned
+   asin(x / R). Where scroll-driven animations are missing (Firefox), the
+   carousel's script places the cards the same way. */
+@property --arc-p {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0.5;
+}
+
+@keyframes arc-p {
+  from {
+    --arc-p: 0;
+  }
+  to {
+    --arc-p: 1;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .arc-card {
+    /* Timed on the card, which never moves, not on the slide inside it,
+       which does: and the browser snaps to the card. */
+    animation: arc-p linear both;
+    animation-timeline: view(inline);
+    animation-range: cover;
+  }
+
+  .arc-shot {
+    --arc-x: calc((0.5 - var(--arc-p)) / var(--arc-k));
+    --arc-r: calc((100cqw + var(--card-w)) * var(--arc-k));
+    transform: translateY(
+        calc(
+          var(--arc-sign) * var(--arc-r) *
+            (1 - sqrt(1 - var(--arc-x) * var(--arc-x)))
+        )
+      )
+      rotate(calc(var(--arc-sign) * asin(var(--arc-x))));
+  }
 }
 
 @media (pointer: coarse) {

@@ -6,6 +6,7 @@ import {
   Scripts,
 } from "react-router";
 
+import { useEffect } from "react";
 import type { Route } from "./+types/root";
 import "@fontsource-variable/fraunces/opsz.css";
 import "@fontsource-variable/literata/opsz.css";
@@ -21,6 +22,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* From degreat.co.uk: the orange dot, then (see useFavislide) the
+            other three shapes in turn. */}
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <Meta />
         <Links />
       </head>
@@ -33,7 +37,30 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  useFavislide();
   return <Outlet />;
+}
+
+/** The favicon's shapes, shown in turn as on degreat.co.uk. */
+const FAVICONS = [
+  "/favicon.svg", // orange circle
+  "/favicon-k.svg", // green K
+  "/favicon-g.svg", // brown left half
+  "/favicon-r.svg", // yellow right half
+];
+
+/** Swaps the favicon to the next shape every five seconds. */
+function useFavislide() {
+  useEffect(() => {
+    const link = document.querySelector<HTMLLinkElement>("link[rel=icon]");
+    if (!link) return;
+    let i = 0;
+    const timer = window.setInterval(() => {
+      i = (i + 1) % FAVICONS.length;
+      link.href = FAVICONS[i];
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
