@@ -22,6 +22,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* Browser bar colour; keep in step with --bg in app.css. */}
+        <meta
+          name="theme-color"
+          content="#fcfcfb"
+          media="(prefers-color-scheme: light)"
+        />
+        <meta
+          name="theme-color"
+          content="#111110"
+          media="(prefers-color-scheme: dark)"
+        />
         {/* From degreat.co.uk: the orange dot, then (see useFavislide) the
             other three shapes in turn. */}
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

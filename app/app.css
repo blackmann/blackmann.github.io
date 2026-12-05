@@ -54,8 +54,10 @@ body {
   overscroll-behavior: none;
 }
 
+/* The page colour, not the mat: Safari tints its status and tool bars from
+   it. The mat behind the cards is painted by .reader. */
 body {
-  background: var(--mat);
+  background: var(--bg);
   color: var(--fg);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
