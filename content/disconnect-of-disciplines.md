@@ -4,7 +4,7 @@ description: "A worrying lack of gradient and vibrancy in our existence."
 pubDate: "Aug 17, 2024"
 ---
 
-What has calligraphy got to do with building computers? Yet, Steve Jobs credits the inspiration to come up with beautiful fonts for the Mac to having some calligraphy skill — [which he got by simply following some curiosity](/blog/diversify-interests). This is one example of how separate disciplines come together to create something beautiful.
+What has calligraphy got to do with building computers? Yet, Steve Jobs credits the inspiration to come up with beautiful fonts for the Mac to having some calligraphy skill — [which he got by simply following some curiosity](/diversify-interests). This is one example of how separate disciplines come together to create something beautiful.
 
 In Star Trek, a sci-fi franchise, the language Klingon is fictional — not spoken by any tribe/people on Earth. For realism, the language needed to be consistent. This means a language needed to be [created](https://simple.wikipedia.org/wiki/Klingon_language). One of my favorite albums, [The Incredible True Story](https://genius.com/albums/Logic/The-incredible-true-story) by Logic, is one where the artist mixes the concepts of space travel and philosophy beautifully. Cars like the McLaren, Porsche are a blend of genius engineering, design, art and _psychology_[^1] — not just engineering.
 

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import mdx from "@mdx-js/rollup";
 import rehypeShiki from "@shikijs/rehype";
+import rehypeRaw from "rehype-raw";
 import {
   transformerNotationDiff,
   transformerNotationHighlight,
@@ -43,6 +44,15 @@ function chapters(): Plugin {
   };
 }
 
+// Node types MDX adds to the tree (same list as `nodeTypes` in @mdx-js/mdx).
+const MDX_NODES = [
+  "mdxFlowExpression",
+  "mdxJsxFlowElement",
+  "mdxJsxTextElement",
+  "mdxTextExpression",
+  "mdxjsEsm",
+];
+
 // Lets CSS size the line-number gutter to the widest number, and hide it for
 // one-line snippets.
 const lineCount: ShikiTransformer = {
@@ -61,6 +71,9 @@ export default defineConfig({
     mdx({
       remarkPlugins: [remarkFrontmatter, remarkGfm],
       rehypePlugins: [
+        // Raw HTML in .md posts (<img>, <video>, <div class>) becomes real
+        // elements; MDX's own nodes pass through untouched.
+        [rehypeRaw, { passThrough: MDX_NODES }],
         [
           rehypeShiki,
           {

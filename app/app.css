@@ -1497,3 +1497,18 @@ body {
     animation: none;
   }
 }
+
+/* Light/dark screenshot pairs in posts: first image for light, second for dark. */
+.scheme-img > :nth-child(2) {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .scheme-img > :first-child {
+    display: none;
+  }
+
+  .scheme-img > :nth-child(2) {
+    display: block;
+  }
+}
