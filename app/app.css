@@ -1113,6 +1113,10 @@ body {
   --arc-sign: -1; /* "smile": the sides rise */
   position: relative;
   container-type: inline-size; /* 100cqw: the row's width */
+  /* Capped, so very wide screens get a row that ends (and fades) rather
+     than one that runs on to the window's edges. */
+  max-width: 1400px;
+  margin-inline: auto;
 }
 
 .arc[data-arc="wheel"] {
@@ -1134,17 +1138,27 @@ body {
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   outline: none;
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    #000 12%,
-    #000 88%,
-    transparent
-  );
+  /* Fades out at both ends: --fade long, starting --edge in. */
+  --fade: min(12%, 160px);
+  --edge: 0px;
+  /* …and across the room left for the lift, so a raised card fades out
+     there rather than being cut off by the row's edge. */
+  --lift-fade: linear-gradient(transparent, #000 var(--lift-room));
+  mask-image:
+    linear-gradient(
+      90deg,
+      transparent var(--edge),
+      #000 calc(var(--edge) + var(--fade)),
+      #000 calc(100% - var(--edge) - var(--fade)),
+      transparent calc(100% - var(--edge))
+    ),
+    var(--lift-fade);
+  mask-composite: intersect;
 }
 
 .arc[data-arc="wheel"] .arc-track {
   padding-block: 28px var(--lift-room);
+  --lift-fade: linear-gradient(0deg, transparent, #000 var(--lift-room));
 }
 
 .arc-track {
@@ -1348,17 +1362,14 @@ body {
   }
 }
 
-/* Wide screens: the pages dial sits at the left, so the row fades out
-   before it reaches the dial (and evenly on the right). */
+/* Wide screens: the pages dial sits in the window's left 220px, so the
+   row fades out before it reaches the dial (and evenly on the right).
+   Once the capped row is narrower than the window, the dial is that much
+   further out: (window − row) / 2. */
 @media (min-width: 1200px) {
   .arc-track {
-    mask-image: linear-gradient(
-      90deg,
-      transparent 220px,
-      #000 360px,
-      #000 calc(100% - 360px),
-      transparent calc(100% - 220px)
-    );
+    --fade: 140px;
+    --edge: max(0px, 220px - (var(--content-w, 100vw) - 100%) / 2);
   }
 }
 
