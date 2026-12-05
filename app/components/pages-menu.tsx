@@ -45,9 +45,18 @@ export function PagesMenu({ currentIndex }: { currentIndex: number }) {
       >
         <span className="sr-only">Pages: </span>
         <span className="pages-current">{chapters[currentIndex].title}</span>
-        <span className="pages-chevron" aria-hidden>
-          ▾
-        </span>
+        <svg
+          className="pages-chevron"
+          viewBox="0 0 16 16"
+          aria-hidden
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 6l4 4 4-4" />
+        </svg>
       </button>
 
       {open && (

@@ -1,25 +1,6 @@
-{/* Ticker is imported here; Highlight is available to every page without an
-    import (see app/components/mdx/index.ts). Both styles work. */}
-import { Ticker } from "~/components/mdx/ticker";
+{/* The home page is a component: see app/components/home/home.tsx.
+    <Wide> and <Bleed> (available on every page) let it, or any post, step
+    out of the reading column. */}
+import { Home } from "~/components/home/home";
 
-<p className="home-eyebrow">Placeholder</p>
-
-# Hi, I'm _Your Name_.
-
-I build <Ticker words={["software", "tools", "interfaces", "essays"]} /> and write about it, and about everything else that keeps me up at night.
-
-Home to the <Highlight badge="🤿" tone="yellow">super creative</Highlight>. Petty with design and aesthetics. Fascinated by <Highlight badge="🐢">animals</Highlight>. Born to <Highlight badge="🔥" tone="fire">inspire</Highlight>.
-
-## Now
-
-- Working on something worth a sentence here.
-- Reading a book worth a link here.
-- Learning a thing worth a mention here.
-
-## Elsewhere
-
-[GitHub](https://github.com) · [X](https://x.com) · [Email](mailto:hello@example.com)
-
----
-
-<p className="home-hint">Keep scrolling for the latest essay ↓</p>
+<Home />

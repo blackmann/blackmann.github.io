@@ -78,6 +78,51 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
     return () => controller.destroy();
   }, [navigate]);
 
+  // How far through the page the reader is, 0 to 1, as --read on the reader
+  // (the pages menu fills with it). Measured to the end of the page itself,
+  // not the next page's card below it.
+  useEffect(() => {
+    const el = scroller.current!;
+    let frame = 0;
+    let jumpTimer = 0;
+    const measure = () => {
+      frame = 0;
+      const sheet = el.querySelector<HTMLElement>(".sheet");
+      if (!sheet) return;
+      const end =
+        sheet.getBoundingClientRect().bottom -
+        el.getBoundingClientRect().top +
+        el.scrollTop -
+        el.clientHeight;
+      const read = end <= 0 ? 1 : Math.min(1, Math.max(0, el.scrollTop / end));
+      const node = root.current!;
+      const before = parseFloat(node.style.getPropertyValue("--read"));
+      // A jump: let the fill glide there (see [data-read-jump] in the CSS).
+      // Set before the value changes, so the transition applies to it.
+      if (!Number.isNaN(before) && Math.abs(read - before) > 0.1) {
+        node.setAttribute("data-read-jump", "");
+        window.clearTimeout(jumpTimer);
+        jumpTimer = window.setTimeout(
+          () => node.removeAttribute("data-read-jump"),
+          500,
+        );
+      }
+      node.style.setProperty("--read", read.toFixed(4));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    schedule();
+    el.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(jumpTimer);
+      el.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [routeIndex]);
+
   // The page scrolls inside our own element, so remember where each history
   // entry was and put it back on Back, Forward and reload.
   useEffect(() => {

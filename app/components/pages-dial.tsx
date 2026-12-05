@@ -19,6 +19,9 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
   const hovering = useRef(false);
   const current = useRef(currentIndex);
   current.current = currentIndex;
+  // A page that was clicked and is loading: the dot treats it as current
+  // already, so it does not go dark between the click and the route change.
+  const opening = useRef<number | null>(null);
   const glide = useRef<(index: number, animate: boolean) => void>(() => {});
 
   // A layout effect, so `glide` exists before the first centring below.
@@ -27,9 +30,16 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
     let frame = 0;
 
     // Light the dot only while the current page is the one in the middle.
+    const mark = (centred: number) => {
+      const on = centred === (opening.current ?? current.current);
+      dial.current!.toggleAttribute("data-on", on);
+      // Home wears a little house instead of the dot.
+      dial.current!.toggleAttribute("data-home", centred === 0);
+    };
+    // During a glide the dot already shows where it is going (set in
+    // `glide`), rather than flickering at each title that passes.
     const sync = () => {
-      const centred = Math.round(el.scrollTop / ITEM);
-      dial.current!.toggleAttribute("data-on", centred === current.current);
+      if (!frame) mark(Math.round(el.scrollTop / ITEM));
     };
 
     const stopGlide = () => {
@@ -59,6 +69,7 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
       const ms = Math.min(720, 280 + 90 * Math.sqrt(steps));
       const start = performance.now();
       el.style.scrollSnapType = "none";
+      mark(index);
       const step = (now: number) => {
         const t = Math.min(1, (now - start) / ms);
         const eased = 1 - Math.pow(1 - t, 4); // ease-out quart
@@ -67,6 +78,7 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
         else {
           frame = 0;
           el.style.scrollSnapType = "";
+          sync();
         }
       };
       frame = requestAnimationFrame(step);
@@ -91,6 +103,7 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
   const centre = (animate: boolean) => glide.current(current.current, animate);
 
   useLayoutEffect(() => {
+    opening.current = null;
     centre(!first.current);
     first.current = false;
   }, [currentIndex]);
@@ -123,6 +136,7 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button)
       return;
     event.preventDefault();
+    opening.current = index;
     glide.current(index, true); // move right away; the page follows
     if (index === currentIndex) return;
     await preload(index);
@@ -131,7 +145,22 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
 
   return (
     <nav ref={dial} className="dial" aria-label="Pages">
-      <span className="dial-dot" aria-hidden />
+      <span className="dial-dot" aria-hidden>
+        <svg
+          className="dial-home"
+          viewBox="0 0 12 12"
+          fill="currentColor"
+        >
+          {/* A solid house with a door cut out; corners softened. */}
+          <path
+            fillRule="evenodd"
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeLinejoin="round"
+            d="M6 1.5 1.5 5.25V10.5h3.25V8a1.25 1.25 0 0 1 2.5 0v2.5h3.25V5.25Z"
+          />
+        </svg>
+      </span>
       <ol ref={track} className="dial-track">
         {chapters.map((chapter, index) => (
           <li key={chapter.slug} className="dial-item">

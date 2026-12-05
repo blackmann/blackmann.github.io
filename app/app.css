@@ -14,6 +14,9 @@
   --surface: #f3f2ee;
   --accent: #155dfc;
   --mat: #efeff0;
+  /* Code blocks: white on the off-white page, edged with a hairline. */
+  --code-bg: #ffffff;
+  --code-line: var(--line);
   /* Fraunces titles, Literata reading text, Inter for the chrome. */
   --font-ui: var(--font-sans);
   --font-heading: "Fraunces Variable", ui-serif, Georgia, serif;
@@ -36,6 +39,8 @@
     --surface: #1b1b19;
     --accent: #8ec5ff;
     --mat: #050505;
+    --code-bg: var(--surface);
+    --code-line: transparent;
   }
 }
 
@@ -378,8 +383,9 @@ body {
   --pad-x: 18px;
   overflow-x: auto;
   padding: 16px 0;
+  border: 1px solid var(--code-line);
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--code-bg);
   font-size: 0.8125rem;
   line-height: 1.65;
   tab-size: 2;
@@ -430,7 +436,7 @@ body {
 
 /* Line numbers, from a counter so they are never copied with the code.
    Sticky, so they stay put while a long line scrolls sideways under them;
-   the gutter is opaque (surface + the line's tint) to hide what passes. */
+   the gutter is opaque (block colour + the line's tint) to hide what passes. */
 .shiki code {
   counter-reset: line;
 }
@@ -449,7 +455,7 @@ body {
   color: color-mix(in srgb, var(--muted) 55%, transparent);
   background:
     linear-gradient(var(--tint), var(--tint)),
-    var(--surface);
+    var(--code-bg);
   box-shadow: var(--stripe, none);
   user-select: none;
 }
@@ -505,9 +511,12 @@ body {
 .pages-menu {
   position: fixed;
   top: 12px;
-  left: 12px;
-  /* --content-w (set by pull.ts) excludes the page's scrollbar. */
-  width: calc(var(--content-w, 100vw) - 24px);
+  /* Centred over the page; --content-w (set by pull.ts) excludes the
+     page's scrollbar. No transform here: it would trap the fixed backdrop
+     inside the menu's box. */
+  --menu-w: min(calc(var(--content-w, 100vw) - 24px), 420px);
+  left: calc((var(--content-w, 100vw) - var(--menu-w)) / 2);
+  width: var(--menu-w);
   z-index: 10;
 }
 
@@ -532,6 +541,31 @@ body {
   cursor: pointer;
 }
 
+/* Fills from the left as the page is read (--read, 0 to 1, set by the
+   reader). Behind the title, inside the button's own stacking context. */
+.pages-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  clip-path: inset(0 calc((1 - var(--read, 0)) * 100%) 0 0);
+  pointer-events: none;
+}
+
+/* Big jumps (a new page starting at the top, Home/End) glide instead of
+   snapping; ordinary scrolling tracks directly. */
+.reader[data-read-jump] .pages-button::before {
+  transition: clip-path 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader[data-read-jump] .pages-button::before {
+    transition: none;
+  }
+}
+
 .pages-current {
   min-width: 0;
   overflow: hidden;
@@ -541,7 +575,8 @@ body {
 
 .pages-chevron {
   flex: none;
-  font-size: 0.75em;
+  width: 16px;
+  height: 16px;
   color: var(--muted);
   transition: rotate 0.2s;
 }
@@ -601,12 +636,12 @@ body {
   .dial {
     --dial-h: min(64dvh, 468px);
     position: fixed;
-    top: 50%;
+    /* Raised so the faded top edge just runs off the top of the window. */
+    top: -16px;
     left: 16px;
     z-index: 10;
     display: block;
     width: 240px;
-    translate: 0 -50%;
   }
 
   .dial-track {
@@ -662,22 +697,45 @@ body {
   .dial-dot {
     position: absolute;
     top: 50%;
-    left: 10px;
+    left: 9px;
     z-index: 1;
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: color-mix(in srgb, var(--muted) 60%, transparent);
+    color: color-mix(in srgb, var(--muted) 80%, transparent);
     translate: 0 -50%;
     pointer-events: none;
     transition:
       background-color 0.25s,
+      color 0.25s,
       scale 0.25s;
   }
 
   .dial[data-on] .dial-dot {
     background: var(--accent);
+    color: var(--accent);
     scale: 1.15;
+  }
+
+  /* On Home the dot gives way to a little house of about its size. */
+  .dial-home {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    translate: -50% -50%;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .dial[data-home] .dial-dot {
+    background-color: transparent;
+  }
+
+  .dial[data-home] .dial-home {
+    opacity: 1;
   }
 
   .dial-title {
@@ -799,40 +857,313 @@ body {
   }
 }
 
-/* ---------- home ---------- */
+/* ---------- home ----------
+   app/components/home: a hello that leaves a dot, two cells and a curved
+   carousel. Direction from blackmann/nuevo, in the site's fonts. */
 
 .home {
-  padding-top: 140px;
+  padding-top: 56px; /* clears the pages menu on narrow screens */
+  padding-bottom: 48px;
 }
 
-.home .prose h1 {
-  margin-top: 0.35em;
-  font-family: var(--font-heading);
-  font-size: 2.5rem;
-  line-height: 1.08;
-  font-weight: var(--heading-weight);
-  letter-spacing: -0.025em;
-  text-wrap: balance;
+.home-page {
+  --home-pink: #ec4899;
+  --home-orange: #f97316;
 }
 
-.home .prose h1 + p {
-  font-size: 1.125rem;
+.home-page p {
+  margin: 0.5em 0 0;
+}
+
+.home-muted {
   color: var(--muted);
 }
 
-.home-eyebrow {
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
+.home-page .home-lead,
+.home-page .home-heading {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.1875rem;
+  font-weight: 440;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
 }
 
-.home-hint {
+.home-page .home-heading .home-muted {
+  font-weight: 400;
+}
+
+.home-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+}
+
+/* The hello writes itself (6s of SMIL), fades, and the dot appears. */
+.hello {
+  position: relative;
+  height: 10rem;
+}
+
+.hello-svg {
+  width: 10rem;
+  height: 10rem;
+  animation: hello-out 300ms 6000ms forwards;
+}
+
+.hello-dot {
+  position: absolute;
+  top: 2.75rem;
+  left: 0;
+  width: 4rem;
+  height: 4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(to bottom, #22c55e, #e0e7ff);
+  opacity: 0;
+  cursor: pointer;
+  animation: hello-dot-in 600ms 6500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hello-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes hello-dot-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.home-cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem 2rem;
+  margin-top: 2.5rem;
+}
+
+@media (max-width: 720px) {
+  .home-cells {
+    grid-template-columns: 1fr;
+  }
+}
+
+.home-lead + p {
+  margin-top: 1rem;
+}
+
+.home-pink {
+  padding: 0 0.25rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--home-pink) 10%, transparent);
+  color: var(--home-pink);
+}
+
+.home-underline {
+  text-decoration: underline;
+  text-decoration-color: #3b82f6;
+  text-underline-offset: 3px;
+}
+
+.home-page .home-case {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--home-orange) 10%, transparent);
+  color: var(--home-orange);
   font-family: var(--font-ui);
   font-size: 0.875rem;
+  text-decoration: none;
+}
+
+/* Proudly Ghanaian: turns into place once. */
+.pg {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  margin-top: 3rem;
+  color: var(--fg);
+}
+
+.pg-ring {
+  width: 72px;
+  height: 72px;
+  animation: pg-turn 3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pg-flag {
+  position: absolute;
+  left: 26px;
+  top: 22px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+@keyframes pg-turn {
+  from {
+    rotate: -80deg;
+  }
+}
+
+.home-made {
+  margin-top: 2rem;
+}
+
+/* <ArcCarousel>: a looping row of cards on an arc. */
+.arc {
+  --card-w: min(420px, 78vw);
+  --lift-room: 90px;
+  position: relative;
+}
+
+.arc-track {
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: var(--lift-room) calc(50% - var(--card-w) / 2) 28px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  outline: none;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 12%,
+    #000 88%,
+    transparent
+  );
+}
+
+.arc[data-arc="wheel"] .arc-track {
+  padding-block: 28px var(--lift-room);
+}
+
+.arc-track::-webkit-scrollbar {
+  display: none;
+}
+
+.arc-card {
+  flex: none;
+  width: var(--card-w);
+  scroll-snap-align: center;
+  color: inherit;
+  text-decoration: none;
+  will-change: transform;
+}
+
+.arc-shot {
+  display: grid;
+  place-items: end start;
+  aspect-ratio: 4 / 3;
+  padding: 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--fg) 8%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 5%, transparent);
+  overflow: hidden;
+}
+
+.arc-label {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 65%, transparent);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--muted);
+}
+
+.arc-arrow {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--lift-room) + var(--card-w) * 0.375);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: rgb(255 255 255 / 0.9);
+  backdrop-filter: blur(6px);
+  translate: 0 -50%;
+  cursor: pointer;
+}
+
+.arc[data-arc="wheel"] .arc-arrow {
+  top: calc(28px + var(--card-w) * 0.375);
+}
+
+.arc-prev {
+  left: calc(50% - var(--card-w) / 2 - 52px);
+}
+
+.arc-next {
+  right: calc(50% - var(--card-w) / 2 - 52px);
+}
+
+@media (pointer: coarse) {
+  .arc-arrow {
+    display: none;
+  }
+}
+
+/* Wide screens: the pages dial sits at the left, so the row fades out
+   before it reaches the dial (and evenly on the right). */
+@media (min-width: 1200px) {
+  .arc-track {
+    mask-image: linear-gradient(
+      90deg,
+      transparent 220px,
+      #000 360px,
+      #000 calc(100% - 360px),
+      transparent calc(100% - 220px)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hello-svg {
+    display: none;
+  }
+
+  .hello-dot {
+    opacity: 1;
+    animation: none;
+  }
+
+  .pg-ring {
+    animation: none;
+  }
+}
+
+/* ---------- <Wide> and <Bleed> ----------
+   Step out of the reading column, centred on the page. --content-w (set
+   by pull.ts) is the page's width without its scrollbar. */
+
+.wide,
+.bleed {
+  width: var(--w);
+  margin-inline: calc(50% - var(--w) / 2);
+}
+
+.wide {
+  --w: min(760px, calc(var(--content-w, 100vw) - 48px));
+}
+
+.bleed {
+  --w: var(--content-w, 100vw);
 }
 
 /* ---------- MDX components ---------- */
