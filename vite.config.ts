@@ -20,12 +20,17 @@ import rehypeSidenotes from "./rehype-sidenotes.ts";
 function chapters(): Plugin {
   const id = "virtual:chapters";
   const resolved = "\0" + id;
+  let drafts = false;
   return {
     name: "chapters",
+    // Drafts (`published: false`) only show on the dev server.
+    configResolved(config) {
+      drafts = config.command === "serve";
+    },
     resolveId: (source) => (source === id ? resolved : undefined),
     load(source) {
       if (source !== resolved) return;
-      const items = readChapters().map(({ file, ...meta }) => {
+      const items = readChapters({ drafts }).map(({ file, ...meta }) => {
         this.addWatchFile(file);
         return `{ ...${JSON.stringify(meta)}, load: () => import(${JSON.stringify(file)}) }`;
       });

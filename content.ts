@@ -15,28 +15,31 @@ export type ChapterMeta = {
   file: string; // absolute path
 };
 
-export function readChapters(): ChapterMeta[] {
+// Pages with `published: false` in their front-matter are drafts: listed by the
+// dev server, left out of builds. `published` defaults to true.
+export function readChapters({ drafts = false } = {}): ChapterMeta[] {
   return readdirSync(CONTENT_DIR)
     .filter((f) => /\.mdx?$/.test(f))
-    .map((f) => {
+    .flatMap((f): ChapterMeta[] => {
       const file = join(CONTENT_DIR, f);
       const raw = readFileSync(file, "utf8");
       const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw);
       const fm = (match ? parse(match[1]) : {}) ?? {};
       const body = match ? raw.slice(match[0].length) : raw;
+      if (!drafts && fm.published === false) return [];
       const slug = fm.slug ?? basename(f, extname(f));
       const date = new Date(fm.pubDate ?? 0);
       if (Number.isNaN(date.getTime())) {
         throw new Error(`${f}: cannot parse pubDate "${fm.pubDate}"`);
       }
-      return {
+      return [{
         slug,
         title: String(fm.title ?? slug),
         description: String(fm.description ?? ""),
         date: date.toISOString(),
         minutes: Math.max(1, Math.round(body.split(/\s+/).length / 220)),
         file,
-      };
+      }];
     })
     .sort((a, b) => b.date.localeCompare(a.date)); // newest first
 }
