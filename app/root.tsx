@@ -33,11 +33,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
           content="#111110"
           media="(prefers-color-scheme: dark)"
         />
-        {/* From degreat.co.uk: the orange dot, then (see useFavislide) the
-            other three shapes in turn. */}
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <Meta />
         <Links />
+        {import.meta.env.PROD && (
+          <script
+            src="https://observe.degreat.co.uk/api/script.js"
+            data-site-id="1"
+            defer
+          />
+        )}
       </head>
       <body>
         {children}
