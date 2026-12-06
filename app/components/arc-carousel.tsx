@@ -47,11 +47,9 @@ export function ArcCarousel({
 
     const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
 
-    // Only where CSS can't place the cards: the same arc as the CSS, the
-    // radius a multiple (--arc-k) of the row's width plus a card.
-    const layout = () => {
-      frame = 0;
-      if (cssArc) return;
+    // The same arc as the CSS, the radius a multiple (--arc-k) of the row's
+    // width plus a card. `important` puts it above the CSS animation.
+    const place = (important = false) => {
       const k = parseFloat(getComputedStyle(el).getPropertyValue("--arc-k")) || 1.3;
       const R = k * (el.clientWidth + cards[0].offsetWidth);
       const mid = el.scrollLeft + el.clientWidth / 2;
@@ -62,9 +60,37 @@ export function ArcCarousel({
         const tilt = (Math.asin(cx / R) * 180) / Math.PI;
         // On the inner layer: the card itself is the snap target, and the
         // browser measures snap points on the transformed box.
-        (card.firstElementChild as HTMLElement).style.transform =
-          `translateY(${sign * lift}px) rotate(${sign * tilt}deg)`;
+        (card.firstElementChild as HTMLElement).style.setProperty(
+          "transform",
+          `translateY(${sign * lift}px) rotate(${sign * tilt}deg)`,
+          important ? "important" : "",
+        );
       }
+    };
+
+    // Where CSS draws the arc, the frame after a jump in scroll position
+    // still has the old scroll timelines: the cards just brought into view
+    // were off-screen a moment ago and would flash at their full tilt. So
+    // the script holds them in place itself until the timelines catch up:
+    // one frame to draw the jump, and the next.
+    let pinned = 0;
+    const unpin = () => {
+      pinned = 0;
+      for (const card of cards) (card.firstElementChild as HTMLElement).style.removeProperty("transform");
+    };
+    const pin = () => {
+      place(true);
+      cancelAnimationFrame(pinned);
+      pinned = requestAnimationFrame(() => {
+        pinned = requestAnimationFrame(unpin);
+      });
+    };
+
+    // Only where CSS can't place the cards, or while they're pinned.
+    const layout = () => {
+      frame = 0;
+      if (!cssArc) place();
+      else if (pinned) place(true);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(layout);
@@ -86,7 +112,8 @@ export function ArcCarousel({
       if (!by) return;
       el.scrollLeft += by;
       cancelAnimationFrame(frame);
-      layout();
+      if (cssArc) pin();
+      else layout();
     };
     const onScroll = () => {
       schedule();
@@ -104,10 +131,72 @@ export function ArcCarousel({
       idle = window.setTimeout(recentre, IDLE_MS);
     };
 
-    // Start on the first item of the middle copy.
-    const first = cards[n];
-    el.scrollLeft = first.offsetLeft + first.offsetWidth / 2 - el.clientWidth / 2;
+    // Start on the first item of the middle copy, so there are cards on both
+    // sides and the arc is whole. The first time the row comes into view it
+    // spins a whole set forward, to the same item in the last copy, to show
+    // it can be spun; settled there, it is moved back to the middle copy
+    // like any other scroll. Any touch, wheel, key or click on it ends the
+    // spin where it is.
+    const centre = (card: HTMLElement) =>
+      card.offsetLeft + card.offsetWidth / 2 - el.clientWidth / 2;
+    const section = el.parentElement!;
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let spin = 0;
+    let spinDelay = 0;
+    let seen: IntersectionObserver | null = null;
+    const stopSpin = () => {
+      seen?.disconnect();
+      seen = null;
+      window.clearTimeout(spinDelay);
+      cancelAnimationFrame(spin);
+      spin = 0;
+      el.removeAttribute("data-spinning");
+      section.removeEventListener("pointerdown", stopSpin, true);
+      section.removeEventListener("wheel", stopSpin, true);
+      section.removeEventListener("keydown", stopSpin, true);
+      el.removeEventListener("touchstart", stopSpin);
+    };
+    if (reduceMotion) {
+      el.scrollLeft = centre(cards[n]);
+    } else {
+      section.addEventListener("pointerdown", stopSpin, true);
+      section.addEventListener("wheel", stopSpin, { capture: true, passive: true });
+      section.addEventListener("keydown", stopSpin, true);
+      el.addEventListener("touchstart", stopSpin, { passive: true });
+      el.scrollLeft = centre(cards[n]);
+      const run = () => {
+        el.setAttribute("data-spinning", "");
+        const from = centre(cards[n]);
+        const to = centre(cards[2 * n]);
+        const ms = 1800;
+        let t0 = 0;
+        const tick = (now: number) => {
+          t0 ||= now;
+          const t = Math.min(1, (now - t0) / ms);
+          const ease = 1 - Math.pow(1 - t, 4); // fast off the mark, long settle
+          el.scrollLeft = from + (to - from) * ease;
+          if (t < 1) spin = requestAnimationFrame(tick);
+          else {
+            stopSpin();
+            recentre();
+          }
+        };
+        spin = requestAnimationFrame(tick);
+      };
+      seen = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          seen?.disconnect();
+          seen = null;
+          spinDelay = window.setTimeout(run, 250);
+        },
+        { threshold: 0.4 },
+      );
+      seen.observe(el);
+    }
     layout();
+    // Placed: show it (see .arc-track in app.css).
+    el.setAttribute("data-ready", "");
 
     // Dragging with a mouse or pen spins it (touch already scrolls natively).
     // Snapping is off while held, so the row follows the pointer; on release
@@ -193,7 +282,9 @@ export function ArcCarousel({
     resize.observe(el);
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(pinned);
       window.clearTimeout(idle);
+      stopSpin();
       snapOn();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);

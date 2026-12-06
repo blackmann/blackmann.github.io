@@ -34,6 +34,10 @@ const MADE: ArcItem[] = [
     label: "clean-sheet",
     thumb: <Shot device="phone" light="/made/clean-sheet-light.png" dark="/made/clean-sheet-dark.png" alt="Clean Sheet, a bookkeeping app for small businesses" />,
   },
+  {
+    label: "ussdk",
+    thumb: <Shot device="desktop" light="/made/ussdk-light.png" dark="/made/ussdk-dark.png" alt="USSDK, a visual builder for USSD apps" />,
+  },
 ];
 
 /**

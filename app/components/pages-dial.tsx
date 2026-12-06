@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import { chapters, preload } from "~/lib/chapters";
 
@@ -163,7 +163,13 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
       </span>
       <ol ref={track} className="dial-track">
         {chapters.map((chapter, index) => (
-          <li key={chapter.slug} className="dial-item">
+          <li
+            key={chapter.slug}
+            className="dial-item"
+            // Order of entry: out from the current page, a few steps deep
+            // (the rest are faded out at the ends anyway).
+            style={{ "--i": Math.min(Math.abs(index - currentIndex), 6) } as CSSProperties}
+          >
             <a
               href={`/${chapter.slug}`}
               aria-current={index === currentIndex ? "page" : undefined}

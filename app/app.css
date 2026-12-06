@@ -710,6 +710,8 @@ body {
     z-index: 10;
     display: block;
     width: 240px;
+    /* Comes in a while after the page: the dot, then the titles. */
+    --dial-delay: 2s;
   }
 
   .dial-track {
@@ -742,6 +744,11 @@ body {
   .dial-item {
     height: 36px;
     scroll-snap-align: center;
+    /* --i: steps from the current page (pages-dial.tsx), so the titles
+       spread out from the dot. */
+    animation: dial-item-in 0.5s
+      calc(var(--dial-delay) + 0.2s + var(--i, 0) * 70ms)
+      cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .dial-item a {
@@ -774,6 +781,8 @@ body {
     color: color-mix(in srgb, var(--muted) 80%, transparent);
     translate: 0 -50%;
     pointer-events: none;
+    /* Opacity only: scale and translate are the dot's own. */
+    animation: dial-dot-in 0.5s var(--dial-delay) ease-out backwards;
     transition:
       background-color 0.25s,
       color 0.25s,
@@ -819,9 +828,27 @@ body {
 
 }
 
+@keyframes dial-dot-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dial-item-in {
+  from {
+    opacity: 0;
+    translate: -8px 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dial-track {
     transition: none;
+  }
+
+  .dial-dot,
+  .dial-item {
+    animation: none;
   }
 }
 
@@ -1170,6 +1197,21 @@ body {
 
 .arc-track[data-dragging] {
   cursor: grabbing;
+  scroll-snap-type: none;
+}
+
+/* Hidden until the script has scrolled the row to its first card: before
+   that it sits on the first copy's first card with nothing to its left,
+   half an arc. Only where scripts run, so it shows without them. */
+@media (scripting: enabled) {
+  .arc-track:not([data-ready]) {
+    opacity: 0;
+  }
+}
+
+/* The intro spin (see <ArcCarousel>) moves the row a frame at a time,
+   which snapping would fight. */
+.arc-track[data-spinning] {
   scroll-snap-type: none;
 }
 
