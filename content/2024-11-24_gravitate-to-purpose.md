@@ -1,4 +1,5 @@
 ---
+slug: gravitate-to-purpose
 title: "Gravitate towards Purpose"
 description: "Comfort is limiting. Purpose is empowering."
 pubDate: "Nov 24, 2024"

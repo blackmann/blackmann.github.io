@@ -1,4 +1,5 @@
 ---
+slug: two-and-a-chance
 title: 'It took two and a chance'
 description: My experience with collaboration and I'm convinced.
 pubDate: 'Jul 15 2025'

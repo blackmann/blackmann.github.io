@@ -1,4 +1,5 @@
 ---
+slug: flat-file-hierarchy
 title: "Flat file hierarchy"
 description: "Making a case against nested folders"
 pubDate: "Feb 24, 2024"

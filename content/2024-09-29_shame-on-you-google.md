@@ -1,4 +1,5 @@
 ---
+slug: shame-on-you-google
 title: "Shame on you, Google"
 description: "How Google is complicit to evils around the world. In this post, I talk about how Google volunteered to doctor satellite images during #StopGalamsey protests."
 pubDate: "Sep 29, 2024"

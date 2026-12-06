@@ -1,4 +1,5 @@
 ---
+slug: this-is-stupid
 title: "This is stupid"
 description: What have we done to ourselves?
 pubDate: "17 Feb 2024"

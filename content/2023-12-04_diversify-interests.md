@@ -1,4 +1,5 @@
 ---
+slug: diversify-interests
 title: 'Diversify your interests'
 description: 'Why you should have more than one interest'
 pubDate: 'Dec 4 2023'

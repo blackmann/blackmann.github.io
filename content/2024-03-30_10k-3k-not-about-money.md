@@ -1,4 +1,5 @@
 ---
+slug: 10k-3k-not-about-money
 title: 10K 3K not about money 🇬🇭
 description: The conversation not worth having
 pubDate: "Mar 30, 2024"

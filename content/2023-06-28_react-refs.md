@@ -1,4 +1,5 @@
 ---
+slug: react-refs
 title: 'Understanding React refs and React.forwardRef'
 description: 'What is the purpose of React.forwardRef'
 pubDate: 'Jun 28 2023'

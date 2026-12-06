@@ -1,4 +1,5 @@
 ---
+slug: stylebender
 title: 'stylebender: Speeding my web workflow'
 description: Why I'm building stylebender
 pubDate: 'Jul 03 2023'

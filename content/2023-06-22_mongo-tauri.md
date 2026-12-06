@@ -1,4 +1,5 @@
 ---
+slug: mongo-tauri
 title: 'Interfacing with MongoDB in Tauri 🦀 apps'
 description: 'Using MongoDB in Tauri cross platform desktop apps'
 pubDate: 'Jun 22 2023'

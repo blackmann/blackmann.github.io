@@ -1,4 +1,5 @@
 ---
+slug: ci-npm-workspaces
 title: 'CI: NPM Workspaces & GitHub Actions'
 description: 'How to set up GitHub Actions to publish packages in a monorepo'
 pubDate: 'Sep 17 2023'

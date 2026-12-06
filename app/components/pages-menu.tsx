@@ -83,7 +83,7 @@ export function PagesMenu({ currentIndex }: { currentIndex: number }) {
   };
 
   return (
-    <nav className="pages-menu" aria-label="Pages">
+    <nav className="pages-menu" aria-label="Pages" data-home={currentIndex === 0 || undefined}>
       <button
         type="button"
         className="pages-button"

@@ -1,4 +1,5 @@
 ---
+slug: typesafe-localstorage
 title: Typesafe LocalStorage API
 description: 'Safely relying on localstorage on a rapid-development project with Typescript'
 pubDate: 'Aug 3, 2024'

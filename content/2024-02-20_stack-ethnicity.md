@@ -1,4 +1,5 @@
 ---
+slug: stack-ethnicity
 title: "Stack Ethnicity"
 description: A weird identity system that boxes creativity.
 pubDate: Feb 20 2024

@@ -1,4 +1,5 @@
 ---
+slug: preact-signals
 title: 'Preact Signals: A journey through states'
 description: Why you should prefer Preact Signals as state management for your next React project.
 pubDate: Jul 19 2023

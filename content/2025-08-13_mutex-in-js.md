@@ -1,4 +1,5 @@
 ---
+slug: mutex-in-js
 title: Mutex in Javascript (Typescript if you will)
 description: Using singletons in multi-process/multi-promise use-cases
 pubDate: August 13, 2025

@@ -1,4 +1,5 @@
 ---
+slug: optimizing-fonts
 title: "Optimizing fonts"
 description: "How to reduce font (file) size to load webpages faster"
 pubDate: "Jun 28 2023"

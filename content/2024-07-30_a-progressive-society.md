@@ -1,4 +1,5 @@
 ---
+slug: a-progressive-society
 title: "A progressive society"
 description: "It's the responsibility of the few to ensure the success of the many."
 pubDate: "Jul 30 2024"

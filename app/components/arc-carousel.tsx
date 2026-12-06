@@ -142,27 +142,34 @@ export function ArcCarousel({
     const section = el.parentElement!;
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let spin = 0;
-    let spinDelay = 0;
     let seen: IntersectionObserver | null = null;
+    let stopped = false;
     const stopSpin = () => {
+      stopped = true;
       seen?.disconnect();
       seen = null;
-      window.clearTimeout(spinDelay);
       cancelAnimationFrame(spin);
       spin = 0;
       el.removeAttribute("data-spinning");
-      section.removeEventListener("pointerdown", stopSpin, true);
-      section.removeEventListener("wheel", stopSpin, true);
-      section.removeEventListener("keydown", stopSpin, true);
-      el.removeEventListener("touchstart", stopSpin);
+      section.removeEventListener("pointerdown", enter, true);
+      section.removeEventListener("wheel", enter, true);
+      section.removeEventListener("keydown", enter, true);
+      el.removeEventListener("touchstart", enter);
+    };
+    // Entry over, finished or cut short: bring in the arrows (app.css).
+    const enter = () => {
+      stopSpin();
+      el.setAttribute("data-entered", "");
     };
     if (reduceMotion) {
       el.scrollLeft = centre(cards[n]);
+      el.setAttribute("data-entered", "");
     } else {
-      section.addEventListener("pointerdown", stopSpin, true);
-      section.addEventListener("wheel", stopSpin, { capture: true, passive: true });
-      section.addEventListener("keydown", stopSpin, true);
-      el.addEventListener("touchstart", stopSpin, { passive: true });
+      el.removeAttribute("data-entered");
+      section.addEventListener("pointerdown", enter, true);
+      section.addEventListener("wheel", enter, { capture: true, passive: true });
+      section.addEventListener("keydown", enter, true);
+      el.addEventListener("touchstart", enter, { passive: true });
       el.scrollLeft = centre(cards[n]);
       const run = () => {
         el.setAttribute("data-spinning", "");
@@ -177,7 +184,7 @@ export function ArcCarousel({
           el.scrollLeft = from + (to - from) * ease;
           if (t < 1) spin = requestAnimationFrame(tick);
           else {
-            stopSpin();
+            enter();
             recentre();
           }
         };
@@ -188,7 +195,19 @@ export function ArcCarousel({
           if (!entries.some((e) => e.isIntersecting)) return;
           seen?.disconnect();
           seen = null;
-          spinDelay = window.setTimeout(run, 250);
+          // Along with its delayed fade-in (see .arc-track in app.css): if
+          // that hasn't begun yet, wait for it to.
+          const fade = el.getAnimations()[0];
+          const delay = Number(fade?.effect?.getTiming().delay ?? 0);
+          if (fade?.playState === "running" && Number(fade.currentTime ?? 0) < delay) {
+            // Its own, not one bubbling up from a card's scroll animation.
+            const start = (e: AnimationEvent) => {
+              if (e.target !== el) return;
+              el.removeEventListener("animationstart", start);
+              if (!stopped) run();
+            };
+            el.addEventListener("animationstart", start);
+          } else run();
         },
         { threshold: 0.4 },
       );
@@ -224,6 +243,8 @@ export function ArcCarousel({
 
     const onDown = (event: PointerEvent) => {
       if (event.pointerType === "touch" || event.button !== 0) return;
+      // A drag here is a spin, never a selection; drop any left over.
+      getSelection()?.removeAllRanges();
       snapOn();
       drag = { id: event.pointerId, x: event.clientX, t: event.timeStamp, v: 0, moved: 0 };
     };
@@ -265,7 +286,8 @@ export function ArcCarousel({
         event.stopPropagation();
       }
     };
-    const noNativeDrag = (event: DragEvent) => event.preventDefault();
+    // No native drag or selection from inside the row: dragging spins it.
+    const noNativeDrag = (event: Event) => event.preventDefault();
 
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
@@ -273,6 +295,7 @@ export function ArcCarousel({
     el.addEventListener("pointercancel", onUp);
     el.addEventListener("click", onClick, true);
     el.addEventListener("dragstart", noNativeDrag);
+    el.addEventListener("selectstart", noNativeDrag);
     el.addEventListener("touchstart", onTouchStart, { passive: true });
     el.addEventListener("touchend", onTouchEnd);
     el.addEventListener("touchcancel", onTouchEnd);
@@ -292,6 +315,7 @@ export function ArcCarousel({
       el.removeEventListener("pointercancel", onUp);
       el.removeEventListener("click", onClick, true);
       el.removeEventListener("dragstart", noNativeDrag);
+      el.removeEventListener("selectstart", noNativeDrag);
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchEnd);

@@ -1,4 +1,5 @@
 ---
+slug: easy-to-love-god
 title: "It's easier to love God"
 description: "Very easy."
 pubDate: "Jun 30 2025"

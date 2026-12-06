@@ -522,6 +522,35 @@ body {
   left: calc((var(--content-w, 100vw) - var(--menu-w)) / 2);
   width: var(--menu-w);
   z-index: 10;
+  /* Width and position both follow --menu-w, so animating it (registered
+     below) grows the pill from its centre. */
+  transition: --menu-w 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Home has only a short title: a small pill, which widens on the way to
+   any other page. */
+.pages-menu[data-home] {
+  --menu-w: min(calc(var(--content-w, 100vw) - 24px), 150px);
+}
+
+/* Its list stays full width, centred under the small pill. */
+.pages-menu[data-home] .pages-list {
+  left: 50%;
+  right: auto;
+  width: min(calc(var(--content-w, 100vw) - 24px), 420px);
+  translate: -50% 0;
+}
+
+@property --menu-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 420px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pages-menu {
+    transition: none;
+  }
 }
 
 .pages-button {
@@ -1070,6 +1099,30 @@ body {
   margin-top: 1rem;
 }
 
+/* The paragraphs fade up one after the other, ahead of the carousel. */
+.home-cells .home-lead,
+.home-cells .home-lead + p {
+  animation: home-text-in 0.7s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.home-cells .home-lead + p {
+  animation-delay: 0.45s;
+}
+
+@keyframes home-text-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-cells .home-lead,
+  .home-cells .home-lead + p {
+    animation: none;
+  }
+}
+
 .home-pink {
   padding: 0 0.25rem;
   border-radius: 0.75rem;
@@ -1192,7 +1245,15 @@ body {
 
 .arc-track {
   cursor: grab;
+  /* Safari still only knows the prefixed one. */
+  -webkit-user-select: none;
   user-select: none;
+}
+
+/* A selection dragged in from the text around it shouldn't tint the
+   screenshots either. */
+.arc-track ::selection {
+  background: transparent;
 }
 
 .arc-track[data-dragging] {
@@ -1206,6 +1267,34 @@ body {
 @media (scripting: enabled) {
   .arc-track:not([data-ready]) {
     opacity: 0;
+  }
+
+  /* The arrows wait out the entry: the fade-in and the spin (the script
+     marks the row data-entered when that's done or cut short). */
+  .arc:has(> .arc-track:not([data-entered])) .arc-arrow {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Comes in a while after the page; the intro spin waits for this. */
+.arc-track[data-ready] {
+  animation: arc-in 0.7s 1s ease-out backwards;
+}
+
+@keyframes arc-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc-track[data-ready] {
+    animation: none;
+  }
+
+  .arc-arrow {
+    transition: none;
   }
 }
 
@@ -1342,6 +1431,7 @@ body {
   backdrop-filter: blur(6px);
   translate: 0 -50%;
   cursor: pointer;
+  transition: opacity 0.4s ease-out;
 }
 
 .arc[data-arc="wheel"] .arc-arrow {

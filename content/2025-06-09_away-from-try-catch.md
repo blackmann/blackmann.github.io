@@ -1,4 +1,5 @@
 ---
+slug: away-from-try-catch
 title: 'Moving away from try-catch'
 description: 'Improving code readability and maintainability by avoiding try-catch'
 pubDate: 'Jun 09 2025'

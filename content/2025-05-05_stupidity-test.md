@@ -1,4 +1,5 @@
 ---
+slug: stupidity-test
 title: "Stupidity Test"
 description: Follow the crowd, sometimes.
 pubDate: May 5 2025

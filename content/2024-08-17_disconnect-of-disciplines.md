@@ -1,4 +1,5 @@
 ---
+slug: disconnect-of-disciplines
 title: "Disconnect of disciplines"
 description: "A worrying lack of gradient and vibrancy in our existence."
 pubDate: "Aug 17, 2024"
