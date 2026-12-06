@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 export type ArcItem = {
   /** Short label on the card. */
@@ -13,6 +13,8 @@ type Props = {
   /** "smile": the sides rise; "wheel": the sides fall away. */
   arc?: "smile" | "wheel";
   label?: string;
+  /** Fade in and spin on entry; without it the row is in place at once. */
+  intro?: boolean;
 };
 
 const IDLE_MS = 140;
@@ -33,11 +35,13 @@ export function ArcCarousel({
   items,
   arc = "smile",
   label = "Things I've made",
+  intro = true,
 }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const n = items.length;
 
-  useEffect(() => {
+  // A layout effect: the row is placed and shown before the first paint.
+  useLayoutEffect(() => {
     const el = track.current!;
     const cards = [...el.children] as HTMLElement[];
     const sign = arc === "smile" ? -1 : 1;
@@ -161,7 +165,7 @@ export function ArcCarousel({
       stopSpin();
       el.setAttribute("data-entered", "");
     };
-    if (reduceMotion) {
+    if (reduceMotion || !intro) {
       el.scrollLeft = centre(cards[n]);
       el.setAttribute("data-entered", "");
     } else {
@@ -322,7 +326,7 @@ export function ArcCarousel({
       el.removeEventListener("scroll", onScroll);
       resize.disconnect();
     };
-  }, [arc, n]);
+  }, [arc, n, intro]);
 
   const move = (by: number) => () => {
     const el = track.current!;
@@ -341,7 +345,14 @@ export function ArcCarousel({
         <Chevron d="m9 6 6 6-6 6" />
       </button>
 
-      <div ref={track} className="arc-track" tabIndex={0}>
+      {/* Without the entry the arrows are there from the first frame, not
+          faded in once the effect has run. */}
+      <div
+        ref={track}
+        className="arc-track"
+        tabIndex={0}
+        data-entered={intro ? undefined : ""}
+      >
         {[0, 1, 2].flatMap((copy) =>
           items.map((item, i) => {
             const clone = copy !== 1;

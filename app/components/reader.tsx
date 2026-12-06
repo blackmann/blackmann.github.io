@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { chapters, preload } from "~/lib/chapters";
+import { IntroContext } from "~/lib/intro";
 import { createPull, type Dir } from "~/lib/pull";
 import { mdxComponents } from "./mdx";
 import { PagesDial } from "./pages-dial";
@@ -193,7 +194,9 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
           key={routeIndex}
           className={animateIn ? "sheet page-in" : "sheet"}
         >
-          <ChapterView index={routeIndex} body="suspend" />
+          <IntroContext value={!(viaPull && navigationType !== "POP")}>
+            <ChapterView index={routeIndex} body="suspend" />
+          </IntroContext>
           <div className="veil" aria-hidden />
         </main>
 

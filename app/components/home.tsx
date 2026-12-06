@@ -1,6 +1,15 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import {
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router";
 import { indexOfSlug, preload } from "~/lib/chapters";
+import { IntroContext } from "~/lib/intro";
 import { Bleed, Wide } from "./bleed";
 import { ArcCarousel, type ArcItem } from "./arc-carousel";
 import { HelloSvg } from "./hello";
@@ -44,12 +53,24 @@ const MADE: ArcItem[] = [
  * The home page: a hello that writes itself and leaves a dot behind, two
  * cells about me, and a curved carousel of things I've made.
  * Rendered from app/pages/home.mdx.
+ *
+ * The entry (the hello, the text fading up, the carousel's spin) plays once
+ * per visit to the site. The page is mounted again every time you come back
+ * to it, and in the cards either side of a post: those mounts are settled
+ * from the first frame (data-settled in app.css), so nothing blinks.
  */
 export function Home() {
+  const allowed = use(IntroContext);
+  // Decided once per mount, so it holds while the entry is playing.
+  const [intro] = useState(() => allowed && !introPlayed);
+  useEffect(() => {
+    if (intro) introPlayed = true;
+  }, [intro]);
+
   return (
-    <div className="home-page">
+    <div className="home-page" data-settled={intro ? undefined : ""}>
       <Wide>
-        <Hello />
+        <Hello intro={intro} />
         <div className="home-cells">
           <section>
             <h2 className="home-lead">
@@ -71,20 +92,23 @@ export function Home() {
       </Wide>
 
       <Bleed className="home-made">
-        <ArcCarousel items={MADE} arc="smile" />
+        <ArcCarousel items={MADE} arc="smile" intro={intro} />
       </Bleed>
 
     </div>
   );
 }
 
+/** The entry has played since the document loaded. */
+let introPlayed = false;
+
 /**
  * The hello writes in and out over 6s, fades, and the dot takes its place.
  * Both clocks are restarted on mount: the SVG's runs from document load and
- * CSS animations from first paint, so a later visit would otherwise skip
- * straight to the dot. Clicking the dot plays it again.
+ * CSS animations from first paint. Without `intro` they are run to their
+ * end instead, leaving the dot. Clicking the dot plays it again.
  */
-function Hello() {
+function Hello({ intro }: { intro: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
 
@@ -97,7 +121,13 @@ function Hello() {
     }
   };
 
-  useLayoutEffect(restart, []);
+  useLayoutEffect(() => {
+    if (intro) return restart();
+    svg.current?.setCurrentTime(60);
+    for (const animation of box.current?.getAnimations({ subtree: true }) ?? []) {
+      animation.finish();
+    }
+  }, [intro]);
 
   return (
     <div ref={box} className="hello">

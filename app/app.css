@@ -1123,6 +1123,12 @@ body {
   }
 }
 
+/* Back on the page, or in a card: everything in place already (see <Home>;
+   the hello is run to its end there). */
+.home-page[data-settled] :is(.home-lead, .home-lead + p, .pg-ring, .arc-track) {
+  animation: none;
+}
+
 .home-pink {
   padding: 0 0.25rem;
   border-radius: 0.75rem;
