@@ -2,7 +2,7 @@
 
 @theme {
   --font-sans:
-    "Inter Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Allo", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
     "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
@@ -17,7 +17,7 @@
   /* Code blocks: white on the off-white page, edged with a hairline. */
   --code-bg: #ffffff;
   --code-line: var(--line);
-  /* Fraunces titles, Literata reading text, Inter for the chrome. */
+  /* Fraunces titles, Literata reading text, Allo for the chrome. */
   --font-ui: var(--font-sans);
   --font-heading: "Fraunces Variable", ui-serif, Georgia, serif;
   --font-body: "Literata Variable", ui-serif, Georgia, serif;
@@ -92,6 +92,14 @@ body {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
   outline: none;
+}
+
+/* #links (the contents, footnotes) glide; the reader's other moves are
+   instant (behavior: "instant" in reader.tsx and pull.ts). */
+@media (prefers-reduced-motion: no-preference) {
+  .scroller {
+    scroll-behavior: smooth;
+  }
 }
 
 .scroller::-webkit-scrollbar {
@@ -786,7 +794,7 @@ body {
     height: 100%;
     padding-inline: 26px 8px; /* room for the dot */
     border-radius: 8px;
-    font-size: 0.8125rem;
+    font-size: 0.9375rem;
     color: var(--muted);
     transition: color 0.2s;
   }
@@ -804,18 +812,30 @@ body {
     left: 9px;
     z-index: 1;
     width: 8px;
-    height: 8px;
-    border-radius: 50%;
+    /* --stretch: set while the titles scroll (pages-dial.tsx). */
+    height: calc(8px * var(--stretch, 1));
+    border-radius: 999px;
     background: color-mix(in srgb, var(--muted) 60%, transparent);
     color: color-mix(in srgb, var(--muted) 80%, transparent);
     translate: 0 -50%;
     pointer-events: none;
     /* Opacity only: scale and translate are the dot's own. */
     animation: dial-dot-in 0.5s var(--dial-delay) ease-out backwards;
+    /* Settling: back to a circle with a little bounce past it. */
     transition:
       background-color 0.25s,
       color 0.25s,
-      scale 0.25s;
+      scale 0.25s,
+      height 0.5s cubic-bezier(0.34, 1.8, 0.64, 1);
+  }
+
+  /* Scrolling: the pill follows the speed closely. */
+  .dial[data-moving] .dial-dot {
+    transition:
+      background-color 0.25s,
+      color 0.25s,
+      scale 0.25s,
+      height 0.12s ease-out;
   }
 
   .dial[data-on] .dial-dot {
@@ -877,6 +897,90 @@ body {
 
   .dial-dot,
   .dial-item {
+    animation: none;
+  }
+}
+
+/* ---------- table of contents (wide screens) ----------
+   page-toc.tsx: the page's headings in the sidenote column. It fades as a
+   sidenote or full-width block comes near (--toc-clear, 0 to 1). */
+
+.toc {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  .prose :is(h2, h3) {
+    scroll-margin-top: 32px;
+  }
+
+  .toc {
+    position: fixed;
+    top: 48px;
+    /* Lined up with the sidenotes: the column's centre, out past the text
+       (575px wide, the column less its padding), then the sidenote gap. */
+    left: calc(var(--content-w, 100vw) / 2 + 575px / 2 + 40px);
+    z-index: 10;
+    display: block;
+    width: 220px;
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    opacity: var(--toc-clear, 1);
+    animation: toc-in 0.5s 0.3s ease-out backwards;
+  }
+
+  /* Mostly faded: not in the way of the note's text. */
+  .toc[data-faint] {
+    pointer-events: none;
+  }
+
+  .toc ol {
+    display: grid;
+    gap: 2px;
+    /* A hairline along the left; the current heading lights its part. */
+    border-left: 1px solid var(--line);
+  }
+
+  .toc a {
+    display: block;
+    margin-left: -1px;
+    padding: 4px 0 4px 12px;
+    border-left: 1px solid transparent;
+    color: var(--muted);
+    text-wrap: pretty;
+    transition:
+      color 0.2s,
+      border-color 0.2s;
+  }
+
+  .toc li[data-level="3"] a {
+    padding-left: 24px;
+    font-size: 0.8125rem;
+  }
+
+  .toc a:hover,
+  .toc a:focus-visible {
+    color: var(--fg);
+    outline: none;
+  }
+
+  .toc a[aria-current] {
+    color: var(--fg);
+    border-left-color: var(--accent);
+  }
+}
+
+@keyframes toc-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toc {
     animation: none;
   }
 }

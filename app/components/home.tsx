@@ -82,7 +82,7 @@ export function Home() {
             </h2>
             <p className="home-muted">
               Welcome to my site. Over here, you'd find posts on anything I'm
-              interested in. <Bolt />
+              interested in or working on. <Bolt />
             </p>
             <ProudlyGhanaian />
           </section>

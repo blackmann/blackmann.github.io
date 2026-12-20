@@ -525,7 +525,11 @@ export function createPull(root: HTMLElement, options: PullOptions) {
     const pushed = touchBase + along * TOUCH_GAIN;
     if (pushed < 0) {
       // The finger came back past where it started: scroll the page instead.
-      scroller.scrollTop = touchScroll + (dir === "next" ? along : -along);
+      // Instant: the scroller is smooth for #links (app.css).
+      scroller.scrollTo({
+        top: touchScroll + (dir === "next" ? along : -along),
+        behavior: "instant",
+      });
       target = shown = 0;
     } else {
       const change = pushed - target;

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import { chapters, preload } from "~/lib/chapters";
+import { tick, unlockTick } from "~/lib/tick";
 
 const ITEM = 36; // px; keep in sync with .dial-item height
 const RETURN_MS = 1400; // after the pointer leaves, swing back to the current page
@@ -28,6 +29,7 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
   useLayoutEffect(() => {
     const el = track.current!;
     let frame = 0;
+    let still = false; // the next scroll is a jump (see `glide`)
 
     // Light the dot only while the current page is the one in the middle.
     const mark = (centred: number) => {
@@ -38,8 +40,16 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
     };
     // During a glide the dot already shows where it is going (set in
     // `glide`), rather than flickering at each title that passes.
+    // A tick for each title that passes the dot while the reader scrolls;
+    // the dial's own glides stay quiet.
+    let centred = -1;
     const sync = () => {
-      if (!frame) mark(Math.round(el.scrollTop / ITEM));
+      const now = Math.round(el.scrollTop / ITEM);
+      if (!frame) {
+        if (centred !== -1 && now !== centred) tick();
+        mark(now);
+      }
+      centred = now;
     };
 
     const stopGlide = () => {
@@ -61,6 +71,7 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
       const from = el.scrollTop;
       const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!animate || reduce || Math.abs(to - from) < 1) {
+        still = true; // a jump into place, not movement to show
         el.scrollTop = to;
         sync();
         return;
@@ -84,6 +95,33 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
       frame = requestAnimationFrame(step);
     };
 
+    // While the titles move, the dot is pulled into a pill, longer the
+    // faster they go; once they rest it springs back to a circle (app.css).
+    const nav = dial.current!;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    let lastTop = el.scrollTop;
+    let lastTime = -Infinity;
+    let settle = 0;
+    const rest = () => {
+      window.clearTimeout(settle);
+      delete nav.dataset.moving;
+      nav.style.removeProperty("--stretch");
+    };
+    const stretch = () => {
+      const time = performance.now();
+      const top = el.scrollTop;
+      const speed = Math.abs(top - lastTop) / Math.max(8, time - lastTime); // px/ms
+      const jumped = still || time - lastTime > 200; // no speed to speak of
+      still = false;
+      lastTop = top;
+      lastTime = time;
+      if (calm.matches || jumped) return;
+      nav.dataset.moving = "";
+      nav.style.setProperty("--stretch", (1 + Math.min(2, speed * 2.2)).toFixed(3));
+      window.clearTimeout(settle);
+      settle = window.setTimeout(rest, 90);
+    };
+
     // Wheel over the dial scrolls the dial, never the page behind it, and
     // takes over from any glide in progress.
     const onWheel = (event: WheelEvent) => {
@@ -91,10 +129,18 @@ export function PagesDial({ currentIndex }: { currentIndex: number }) {
       stopGlide();
     };
     el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("scroll", stretch, { passive: true });
     el.addEventListener("scroll", sync, { passive: true });
+    // Sound may only start after a click or key press anywhere on the page.
+    window.addEventListener("pointerdown", unlockTick);
+    window.addEventListener("keydown", unlockTick);
     el.dataset.ready = "";
     return () => {
       stopGlide();
+      rest(); // never leave the dot stretched
+      el.removeEventListener("scroll", stretch);
+      window.removeEventListener("pointerdown", unlockTick);
+      window.removeEventListener("keydown", unlockTick);
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("scroll", sync);
     };

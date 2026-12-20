@@ -14,6 +14,7 @@ import type { ShikiTransformer } from "shiki";
 import { defineConfig, type Plugin } from "vite";
 import { CONTENT_DIR, readChapters } from "./content.ts";
 import rehypeSidenotes from "./rehype-sidenotes.ts";
+import rehypeHeadingIds from "./rehype-heading-ids.ts";
 
 // `virtual:chapters` is the ordered manifest: metadata for every page up
 // front, plus a lazy import for each page's compiled MDX (one chunk per page).
@@ -98,6 +99,7 @@ export default defineConfig({
           },
         ],
         rehypeSidenotes,
+        rehypeHeadingIds,
       ],
     }),
     tailwindcss(),

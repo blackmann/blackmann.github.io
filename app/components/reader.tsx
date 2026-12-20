@@ -14,11 +14,31 @@ import { createPull, type Dir } from "~/lib/pull";
 import { mdxComponents } from "./mdx";
 import { PagesDial } from "./pages-dial";
 import { PagesMenu } from "./pages-menu";
+import { PageToc } from "./page-toc";
 
 // Marks a navigation that came from pulling a card in, so the new page does
 // not play its own entrance on top of the card animation.
 const VIA_PULL = "pull";
 const POSITIONS_KEY = "reader-scroll";
+
+// Puts the page at a spot at once: the scroller itself is smooth, for
+// #links (app.css), but the reader's own moves must not be.
+function jump(el: HTMLElement, top: number) {
+  el.scrollTo({ top, behavior: "instant" });
+}
+
+// Where the URL's #fragment is in the page, if it names something there.
+function fragmentTop(el: HTMLElement): number | null {
+  const id = decodeURIComponent(window.location.hash.slice(1));
+  const target = id ? document.getElementById(id) : null;
+  if (!target || !el.contains(target)) return null;
+  return (
+    target.getBoundingClientRect().top -
+    el.getBoundingClientRect().top +
+    el.scrollTop -
+    (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
+  );
+}
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -40,6 +60,22 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
   const pull = useRef<ReturnType<typeof createPull> | null>(null);
   const firstKey = useRef(location.key);
   const positions = useRef<Record<string, number>>({});
+  const go = useRef(navigate);
+  go.current = navigate;
+
+  // Places are remembered per history entry key, but entries the browser
+  // makes itself (the first one in a tab, an address with a new #fragment
+  // typed over this page) have none: the router calls them all "default".
+  // Give such an entry a key of its own, in place.
+  const rekeying = useRef(false);
+  const rekey = () => {
+    rekeying.current = true;
+    const { pathname, search, hash } = window.location;
+    go.current(
+      { pathname, search, hash },
+      { replace: true, state: window.history.state?.usr ?? null },
+    );
+  };
 
   // Neighbours whose content has arrived, so their cards can show it. Kept in
   // state (not read from the cache) so the server and first client render
@@ -50,6 +86,18 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
   current.current = routeIndex;
   const key = useRef(location.key);
   key.current = location.key;
+
+  // How the current page was arrived at. A #link within it is a navigation
+  // too, but must not replay the page's entrance.
+  const viaPull = location.state === VIA_PULL;
+  const entry = useRef({ index: routeIndex, key: location.key, pulled: false });
+  if (entry.current.index !== routeIndex) {
+    entry.current = {
+      index: routeIndex,
+      key: location.key,
+      pulled: viaPull && navigationType !== "POP",
+    };
+  }
 
   const prev = routeIndex > 0 ? routeIndex - 1 : null;
   const next = routeIndex < chapters.length - 1 ? routeIndex + 1 : null;
@@ -133,8 +181,61 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
         sessionStorage.getItem(POSITIONS_KEY) ?? "{}",
       );
     } catch {}
-    el.scrollTop = positions.current[key.current] ?? 0;
+    // A saved spot (reload, Back, Forward), else the #fragment in the
+    // address, else the top. A fresh visit ignores saved spots: the first
+    // entry in a tab always has the same key, so one could be another
+    // page's (an address typed over a post read earlier in this tab).
+    const [visit] = performance.getEntriesByType(
+      "navigation",
+    ) as PerformanceNavigationTiming[];
+    const returning = visit?.type === "reload" || visit?.type === "back_forward";
+    const saved = returning ? positions.current[key.current] : undefined;
+    jump(el, saved ?? fragmentTop(el) ?? 0);
+    if (!window.history.state?.key) rekey();
     el.focus({ preventScroll: true }); // so arrow keys and space scroll it
+    // The page can still change height as fonts and images come in, and
+    // Safari may briefly swap the page's body out while hydrating (cutting
+    // the scroll short): hold the spot until the reader takes over (or a few
+    // seconds pass).
+    let release = () => {};
+    const sheet = el.querySelector(".sheet");
+    if (sheet && (saved !== undefined || fragmentTop(el) !== null)) {
+      const pin = () => {
+        const top = saved ?? fragmentTop(el);
+        if (top !== null && Math.abs(el.scrollTop - top) >= 1) jump(el, top);
+      };
+      const watch = new ResizeObserver(pin);
+      watch.observe(sheet);
+      const inputs = ["wheel", "touchstart", "pointerdown", "keydown"];
+      const timer = window.setTimeout(() => release(), 3000);
+      release = () => {
+        watch.disconnect();
+        window.clearTimeout(timer);
+        for (const type of inputs) el.removeEventListener(type, release);
+      };
+      for (const type of inputs)
+        el.addEventListener(type, release, { passive: true });
+    }
+
+    // Links to a spot on this page (#…: the contents, footnotes) go through
+    // the router, so each gets its own history entry and remembered place;
+    // the reader then glides there (below).
+    const follow = (event: globalThis.MouseEvent) => {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
+      const link = (event.target as Element).closest?.("a[href^='#']");
+      if (!link || link.closest(".peek, .peek-top")) return;
+      event.preventDefault();
+      const hash = link.getAttribute("href")!;
+      if (hash === window.location.hash) {
+        const top = fragmentTop(el);
+        if (top !== null) el.scrollTo({ top });
+        return;
+      }
+      go.current({ hash });
+    };
+    const reader = root.current!;
+    reader.addEventListener("click", follow);
 
     const remember = () => {
       positions.current[key.current] = el.scrollTop;
@@ -152,21 +253,45 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
     return () => {
       el.removeEventListener("scroll", remember);
       window.removeEventListener("pagehide", persist);
+      reader.removeEventListener("click", follow);
+      release();
     };
   }, []);
 
   // A new page is in. Before the browser paints: place the scroll, and send
   // the cards home. After a pull the card was covering the view showing this
   // page's top, so starting there makes the swap invisible.
-  const viaPull = location.state === VIA_PULL;
+  const shown = useRef(routeIndex);
   useLayoutEffect(() => {
+    const samePage = shown.current === routeIndex;
+    shown.current = routeIndex;
     if (location.key === firstKey.current && navigationType !== "POP") return;
     const el = scroller.current!;
-    el.scrollTop =
-      navigationType === "POP" ? (positions.current[location.key] ?? 0) : 0;
+    const saved = positions.current[location.key];
+    if (samePage) {
+      // Only the #fragment changed. Back and Forward return to where that
+      // entry was; following a link glides to its spot (the scroller is
+      // smooth, app.css).
+      if (rekeying.current) {
+        // The same entry under its new key: stay put.
+        rekeying.current = false;
+        positions.current[location.key] = el.scrollTop;
+        return;
+      }
+      if (navigationType === "POP" && !window.history.state?.key) {
+        // A new entry the browser made: a #fragment typed into the address.
+        el.scrollTo({ top: fragmentTop(el) ?? el.scrollTop });
+        rekey();
+        return;
+      }
+      if (navigationType === "POP") jump(el, saved ?? fragmentTop(el) ?? 0);
+      else el.scrollTo({ top: fragmentTop(el) ?? 0 });
+      return;
+    }
+    jump(el, navigationType === "POP" ? (saved ?? 0) : 0);
     pull.current?.arrive(viaPull && navigationType !== "POP");
     el.focus({ preventScroll: true });
-  }, [location.key, navigationType, viaPull]);
+  }, [location.key, navigationType, viaPull, routeIndex]);
 
   const turn = (dir: Dir) => (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button)
@@ -176,12 +301,13 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
   };
 
   const animateIn =
-    location.key !== firstKey.current && !(viaPull && navigationType !== "POP");
+    entry.current.key !== firstKey.current && !entry.current.pulled;
 
   return (
     <div ref={root} className="reader">
       <PagesMenu currentIndex={routeIndex} />
       <PagesDial currentIndex={routeIndex} />
+      <PageToc routeIndex={routeIndex} scroller={scroller} />
 
       <div ref={scroller} className="scroller" tabIndex={-1}>
         {prev !== null && (
@@ -194,7 +320,7 @@ export function Reader({ routeIndex }: { routeIndex: number }) {
           key={routeIndex}
           className={animateIn ? "sheet page-in" : "sheet"}
         >
-          <IntroContext value={!(viaPull && navigationType !== "POP")}>
+          <IntroContext value={!entry.current.pulled}>
             <ChapterView index={routeIndex} body="suspend" />
           </IntroContext>
           <div className="veil" aria-hidden />
