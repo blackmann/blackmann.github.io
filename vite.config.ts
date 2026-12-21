@@ -1,20 +1,12 @@
 import { fileURLToPath } from "node:url";
 import mdx from "@mdx-js/rollup";
-import rehypeShiki from "@shikijs/rehype";
-import rehypeRaw from "rehype-raw";
-import {
-  transformerNotationDiff,
-  transformerNotationHighlight,
-} from "@shikijs/transformers";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
-import remarkFrontmatter from "remark-frontmatter";
-import remarkGfm from "remark-gfm";
-import type { ShikiTransformer } from "shiki";
 import { defineConfig, type Plugin } from "vite";
 import { CONTENT_DIR, readChapters } from "./content.ts";
-import rehypeSidenotes from "./rehype-sidenotes.ts";
-import rehypeHeadingIds from "./rehype-heading-ids.ts";
+import { mdxOptions } from "./mdx.config.ts";
+import { NARRATION_DIR, narrationDevServer, storedKeys } from "./narrate.ts";
+import { ogStudioDevServer } from "./og-studio.ts";
 
 // `virtual:chapters` is the ordered manifest: metadata for every page up
 // front, plus a lazy import for each page's compiled MDX (one chunk per page).
@@ -33,78 +25,42 @@ function chapters(): Plugin {
       if (source !== resolved) return;
       const items = readChapters({ drafts }).map(({ file, ...meta }) => {
         this.addWatchFile(file);
-        return `{ ...${JSON.stringify(meta)}, load: () => import(${JSON.stringify(file)}) }`;
+        // The post's narration (narrate.ts), if it has one.
+        const key = storedKeys(meta.slug)[0];
+        const narration = key ? `/narration/${meta.slug}.${key}.json` : undefined;
+        return `{ ...${JSON.stringify({ ...meta, narration })}, load: () => import(${JSON.stringify(file)}) }`;
       });
       return `export const chapters = [\n${items.join(",\n")}\n];`;
     },
     configureServer(server) {
-      // Adding, removing or editing a page regenerates the manifest.
+      // Adding, removing or editing a page regenerates the manifest. New
+      // narration does too, without a reload (the studio is open then).
       const refresh = (file: string) => {
-        if (!file.startsWith(CONTENT_DIR)) return;
+        const page = file.startsWith(CONTENT_DIR);
+        if (!page && !file.startsWith(NARRATION_DIR)) return;
         const mod = server.moduleGraph.getModuleById(resolved);
         if (mod) server.moduleGraph.invalidateModule(mod);
-        server.ws.send({ type: "full-reload" });
+        if (page) server.ws.send({ type: "full-reload" });
       };
       server.watcher.on("add", refresh).on("unlink", refresh);
     },
   };
 }
 
-// Node types MDX adds to the tree (same list as `nodeTypes` in @mdx-js/mdx).
-const MDX_NODES = [
-  "mdxFlowExpression",
-  "mdxJsxFlowElement",
-  "mdxJsxTextElement",
-  "mdxTextExpression",
-  "mdxjsEsm",
-];
-
-// Lets CSS size the line-number gutter to the widest number, and hide it for
-// one-line snippets.
-const lineCount: ShikiTransformer = {
-  name: "line-count",
-  pre(node) {
-    const lines = this.lines.length;
-    node.properties["data-lines"] = lines;
-    node.properties.style =
-      `${node.properties.style ?? ""};--ln-digits:${String(lines).length}`;
-  },
-};
-
 export default defineConfig({
   plugins: [
     chapters(),
-    mdx({
-      remarkPlugins: [remarkFrontmatter, remarkGfm],
-      rehypePlugins: [
-        // Raw HTML in .md posts (<img>, <video>, <div class>) becomes real
-        // elements; MDX's own nodes pass through untouched.
-        [rehypeRaw, { passThrough: MDX_NODES }],
-        [
-          rehypeShiki,
-          {
-            // Same themes as blackmann.github.io.
-            themes: { light: "snazzy-light", dark: "vitesse-dark" },
-            // Colours go into --shiki-light / --shiki-dark; app.css picks one.
-            defaultColor: false,
-            defaultLanguage: "text",
-            fallbackLanguage: "text",
-            addLanguageClass: true,
-            lazy: true,
-            transformers: [
-              transformerNotationDiff(),
-              transformerNotationHighlight(),
-              lineCount,
-            ],
-          },
-        ],
-        rehypeSidenotes,
-        rehypeHeadingIds,
-      ],
-    }),
+    narrationDevServer(),
+    ogStudioDevServer(),
+    mdx(mdxOptions),
     tailwindcss(),
     reactRouter(),
   ],
+  server: {
+    // The Python venv, the chat's canvases and the OG studio's working files
+    // (og/, see og-studio.ts) are not part of the site.
+    watch: { ignored: ["**/.venv/**", "**/.chat/**", "**/og/**"] },
+  },
   resolve: {
     tsconfigPaths: true,
     // tsconfig paths only cover TS files; MDX imports need the alias too.

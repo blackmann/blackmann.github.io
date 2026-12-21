@@ -9,6 +9,10 @@ declare module "virtual:chapters" {
     description: string;
     date: string;
     minutes: number;
+    /** Share image path, e.g. /og/<slug>.png (front-matter `image:`). */
+    image?: string;
+    /** URL of the post's narration .json (narrate.ts), if it has one. */
+    narration?: string;
     load: () => Promise<{ default: MDXContent }>;
   };
 

@@ -8,3 +8,11 @@
 
 # Local agent skills
 /.agents/
+
+# Python (uv)
+/.venv/
+__pycache__/
+
+# OG studio working files (og-studio.ts): design HTML, renders, chat threads.
+# Only the chosen image is published, from public/og/.
+/og/

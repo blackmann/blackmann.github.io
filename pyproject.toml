@@ -1,0 +1,22 @@
+# Python side of the site: the Kokoro worker (kokoro-worker.py) that narrate.ts
+# drives. `uv run kokoro-worker.py` sets up .venv from uv.lock on first use.
+[project]
+name = "newsite-narration"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "kokoro>=0.9.4",
+  # spaCy's curated-transformers (pulled in by misaki) needs torch.jit.script,
+  # which newer torch releases removed.
+  "torch>=2.6,<2.9",
+  "soundfile",
+  "numpy",
+  # misaki's English model; otherwise it pip-installs it on first run.
+  "en-core-web-sm",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }

@@ -33,4 +33,4 @@ We will try to resist any attempt by people trying to do any of those to us.
 
 But guess what, we can never do these bad things to God even if we tried.
 
-Because, it's easier to love God.
+Because it's easier to love God.

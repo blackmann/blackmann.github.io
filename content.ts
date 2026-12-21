@@ -12,6 +12,8 @@ export type ChapterMeta = {
   description: string;
   date: string; // ISO
   minutes: number;
+  /** Share image, from `image:` in the front-matter (made in the OG studio, /_og). */
+  image?: string;
   file: string; // absolute path
 };
 
@@ -38,6 +40,7 @@ export function readChapters({ drafts = false } = {}): ChapterMeta[] {
         description: String(fm.description ?? ""),
         date: date.toISOString(),
         minutes: Math.max(1, Math.round(body.split(/\s+/).length / 220)),
+        ...(fm.image ? { image: String(fm.image) } : {}),
         file,
       }];
     })

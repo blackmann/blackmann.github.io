@@ -1,0 +1,358 @@
+// Plays a narration over the page it was made from: drives an <audio>,
+// highlights the spoken word (and its sentence) and keeps it in view. Used
+// by the reader and the voice studio.
+
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  alignWords,
+  sentenceBounds,
+  spanRanges,
+  wordRange,
+  type Word,
+} from "./narration";
+
+/** When word `i` of the page is spoken. */
+export type Cue = { i: number; start: number; end: number };
+export type Track = { src: string; cues: Cue[]; duration: number };
+
+type NarrationFile = {
+  key: string;
+  voice: string;
+  speed: number;
+  duration: number;
+  audio: string;
+  words: [text: string, start: number, end: number][];
+};
+
+/** Loads a narration .json and lines its words up with the page's. */
+export async function loadNarration(url: string, words: Word[]) {
+  const file: NarrationFile = await fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    return r.json();
+  });
+  const map = alignWords(
+    file.words.map((w) => w[0]),
+    words.map((w) => w.text),
+  );
+  const cues = file.words.flatMap(([, start, end], k) =>
+    map[k] >= 0 ? [{ i: map[k], start, end }] : [],
+  );
+  const track: Track = {
+    src: new URL(file.audio, new URL(url, location.href)).pathname,
+    cues,
+    duration: file.duration,
+  };
+  return { track, file };
+}
+
+const NAMES = ["tts-word", "tts-sentence"] as const;
+
+// A tenth of a second of silence (8 kHz, 8-bit mono WAV).
+const SILENCE = (() => {
+  const n = 800;
+  const bytes = new Uint8Array(44 + n);
+  const view = new DataView(bytes.buffer);
+  const text = (at: number, t: string) => [...t].forEach((c, i) => (bytes[at + i] = c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + n, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  text(36, "data");
+  view.setUint32(40, n, true);
+  bytes.fill(128, 44);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return `data:audio/wav;base64,${btoa(bin)}`;
+})();
+
+export function useNarrationPlayer({
+  words,
+  scroller,
+  follow = true,
+  sentence = true,
+  onEnded,
+}: {
+  words: Word[];
+  scroller: RefObject<HTMLElement | null>;
+  follow?: boolean;
+  sentence?: boolean;
+  onEnded?: () => void;
+}) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [track, setTrack] = useState<Track | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [following, setFollowing] = useState(true);
+  const until = useRef<number | null>(null);
+  const ended = useRef(onEnded);
+  ended.current = onEnded;
+
+  const el = () => (audio.current ??= new Audio());
+  const rateRef = useRef(1);
+  const primed = useRef(false);
+
+  useEffect(() => {
+    const a = el();
+    a.preload = "auto";
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onEnd = () => {
+      setPlaying(false);
+      ended.current?.();
+    };
+    const onSeeked = () => setTime(a.currentTime);
+    a.addEventListener("play", onPlay);
+    a.addEventListener("pause", onPause);
+    a.addEventListener("ended", onEnd);
+    a.addEventListener("seeked", onSeeked);
+    return () => {
+      a.pause();
+      a.removeEventListener("play", onPlay);
+      a.removeEventListener("pause", onPause);
+      a.removeEventListener("ended", onEnd);
+      a.removeEventListener("seeked", onSeeked);
+    };
+  }, []);
+
+  // The clock: read the audio's position every frame while it plays.
+  useEffect(() => {
+    if (!playing) return;
+    const a = el();
+    let frame = requestAnimationFrame(function tick() {
+      const t = a.currentTime;
+      if (until.current !== null && t >= until.current) {
+        until.current = null;
+        a.pause();
+        ended.current?.();
+      }
+      setTime(t);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  const load = useCallback((next: Track | null) => {
+    const a = el();
+    a.pause();
+    until.current = null;
+    if (next) a.src = next.src;
+    else a.removeAttribute("src");
+    a.playbackRate = rateRef.current;
+    setTrack(next);
+    setTime(0);
+    setPlaying(false);
+  }, []);
+
+  /**
+   * Call inside a click or change handler when audio will start later
+   * (after a fetch): Safari only lets an element play from a user gesture,
+   * and once it has, lets it play again later.
+   */
+  const prime = useCallback(() => {
+    const a = el();
+    if (primed.current || !a.paused) return;
+    primed.current = true;
+    const src = a.getAttribute("src");
+    a.src = SILENCE;
+    a.play().then(
+      () => {
+        if (a.src !== SILENCE) return; // something real started meanwhile
+        a.pause();
+        if (src) a.src = src;
+      },
+      () => {
+        primed.current = false;
+      },
+    );
+  }, []);
+
+  /** Swaps in a track's cues for the audio already loaded (no reload). */
+  const attach = useCallback((next: Track) => setTrack(next), []);
+
+  /** Plays from `from` seconds (default: where it is), stopping at `to`. */
+  const play = useCallback((from?: number, to?: number) => {
+    const a = el();
+    if (from !== undefined) a.currentTime = from;
+    else if (a.ended) a.currentTime = 0;
+    until.current = to ?? null;
+    setFollowing(true);
+    void a.play();
+  }, []);
+
+  const pause = useCallback(() => el().pause(), []);
+
+  /** Listening speed, on top of the speed the audio was made at. */
+  const [rate, setRateState] = useState(1);
+  const setRate = useCallback((r: number) => {
+    el().playbackRate = r;
+    rateRef.current = r;
+    setRateState(r);
+  }, []);
+
+  const seekTime = useCallback((t: number) => {
+    el().currentTime = t;
+    setTime(t);
+    setFollowing(true);
+  }, []);
+
+  // ---- where in the page the audio is ----
+  const byWord = useMemo(() => {
+    const m = new Map<number, Cue>();
+    for (const c of track?.cues ?? []) m.set(c.i, c);
+    return m;
+  }, [track]);
+
+  const index = useMemo(() => {
+    const cues = track?.cues ?? [];
+    let lo = 0;
+    let hi = cues.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (cues[mid].start <= time + 0.02) {
+        found = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return found >= 0 ? cues[found].i : -1;
+  }, [track, time]);
+
+  const active = index >= 0 && (playing || time > 0);
+
+  /** The first cue at or after word `i`. */
+  const cueFrom = useCallback(
+    (i: number) => {
+      for (let k = i; k < words.length; k++) {
+        const c = byWord.get(k);
+        if (c) return c;
+      }
+      return undefined;
+    },
+    [byWord, words.length],
+  );
+
+  const seekWord = useCallback(
+    (i: number) => {
+      const c = cueFrom(i);
+      if (c) seekTime(c.start);
+    },
+    [cueFrom, seekTime],
+  );
+
+  const step = useCallback(
+    (dir: -1 | 1) => {
+      if (!words.length) return;
+      const i = Math.max(0, index);
+      const [a, b] = sentenceBounds(words, i);
+      if (dir === 1) return seekWord(Math.min(words.length - 1, b + 1));
+      if (i - a > 2 || a === 0) return seekWord(a);
+      seekWord(sentenceBounds(words, a - 1)[0]);
+    },
+    [words, index, seekWord],
+  );
+
+  // ---- highlights ----
+  useEffect(() => {
+    const registry = typeof CSS !== "undefined" ? CSS.highlights : undefined;
+    if (!registry) return;
+    const w = words[index];
+    if (!active || !w || !w.node.isConnected) {
+      for (const n of NAMES) registry.delete(n);
+      return;
+    }
+    // Above the sentence (they overlap), so the word's own text colour shows.
+    const word = new Highlight(wordRange(w));
+    word.priority = 1;
+    registry.set("tts-word", word);
+    if (sentence) {
+      const [a, b] = sentenceBounds(words, index);
+      registry.set("tts-sentence", new Highlight(...spanRanges(words, a, b)));
+    } else registry.delete("tts-sentence");
+  }, [active, index, words, sentence]);
+
+  useEffect(
+    () => () => {
+      for (const n of NAMES) CSS.highlights?.delete(n);
+    },
+    [],
+  );
+
+  // ---- follow along: keep the spoken word in the reading band ----
+  useEffect(() => {
+    const box = scroller.current;
+    const w = words[index];
+    if (!box || !follow || !following || !active || !w?.node.isConnected) return;
+    const rect = wordRange(w).getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    if (rect.top < view.top + view.height * 0.15 || rect.bottom > view.top + view.height * 0.7) {
+      box.scrollTo({
+        top: box.scrollTop + rect.top - view.top - view.height * 0.35,
+        behavior: "smooth",
+      });
+    }
+  }, [index, active, words, follow, following, scroller]);
+
+  // Once it has stopped following: is the spoken word above or below?
+  const [away, setAway] = useState<"up" | "down">("down");
+  useEffect(() => {
+    const box = scroller.current;
+    const w = words[index];
+    if (!box || following || !w?.node.isConnected) return;
+    const measure = () => {
+      const rect = wordRange(w).getBoundingClientRect();
+      const view = box.getBoundingClientRect();
+      setAway(rect.top < view.top + view.height / 2 ? "up" : "down");
+    };
+    measure();
+    box.addEventListener("scroll", measure, { passive: true });
+    return () => box.removeEventListener("scroll", measure);
+  }, [index, words, following, scroller]);
+
+  // Scrolling by hand while it plays stops the page from following.
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box || !playing) return;
+    const leave = () => setFollowing(false);
+    const keys = (e: KeyboardEvent) => {
+      if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) leave();
+    };
+    box.addEventListener("wheel", leave, { passive: true });
+    box.addEventListener("touchmove", leave, { passive: true });
+    box.addEventListener("keydown", keys);
+    return () => {
+      box.removeEventListener("wheel", leave);
+      box.removeEventListener("touchmove", leave);
+      box.removeEventListener("keydown", keys);
+    };
+  }, [playing, scroller]);
+
+  return {
+    track,
+    load,
+    attach,
+    prime,
+    playing,
+    time,
+    duration: track?.duration || audio.current?.duration || 0,
+    index,
+    active,
+    play,
+    pause,
+    rate,
+    setRate,
+    seekTime,
+    seekWord,
+    cueFrom,
+    step,
+    following,
+    refollow: () => setFollowing(true),
+    /** Where the spoken word is, while the page is not following it. */
+    away,
+  };
+}

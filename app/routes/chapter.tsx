@@ -1,5 +1,5 @@
 import { chapters, indexOfSlug, type Chapter } from "~/lib/chapters";
-import { SITE_TITLE } from "~/lib/site";
+import { SITE_ORIGIN, SITE_TITLE } from "~/lib/site";
 import type { Route } from "./+types/chapter";
 
 export function chapterMeta(chapter: Chapter | undefined) {
@@ -10,6 +10,14 @@ export function chapterMeta(chapter: Chapter | undefined) {
     { property: "og:title", content: chapter.title },
     { property: "og:description", content: chapter.description },
     { property: "og:type", content: "article" },
+    ...(chapter.image
+      ? [
+          { property: "og:image", content: new URL(chapter.image, SITE_ORIGIN).href },
+          { property: "og:image:width", content: "1200" },
+          { property: "og:image:height", content: "630" },
+          { name: "twitter:card", content: "summary_large_image" },
+        ]
+      : []),
   ];
 }
 

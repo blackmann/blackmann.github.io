@@ -1,0 +1,16 @@
+#!/bin/sh
+# Narrates new and changed posts with Kokoro (narrate.ts) and adds the audio
+# to the commit. Only posts whose text, voice or speed changed are spoken
+# again. Skip once with: SKIP_NARRATION=1 git commit …
+[ -n "$SKIP_NARRATION" ] && exit 0
+
+# Only commits that can change what is spoken.
+git diff --cached --name-only |
+  grep -qE '^(content/|app/components/|app/lib/narration\.ts|narration\.config\.json|narrate\.ts|kokoro-worker\.py|pyproject\.toml|uv\.lock|mdx\.config\.ts|rehype-)' ||
+  exit 0
+
+if ! node narrate.ts; then
+  echo "pre-commit: narration failed. Commit with SKIP_NARRATION=1 to skip it." >&2
+  exit 1
+fi
+git add -A public/narration
