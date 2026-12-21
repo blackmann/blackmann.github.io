@@ -1,10 +1,24 @@
 // Build-time view of the content folder. Used by the Vite plugin (to generate
 // the chapter manifest) and by react-router.config.ts (to list prerender paths).
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { parse } from "yaml";
 
 export const CONTENT_DIR = resolve(import.meta.dirname, "content");
+
+/** Placeholder share images, made by og-placeholder.ts: <slug>.<key>.jpg. */
+export const AUTO_OG_DIR = resolve(import.meta.dirname, "public/og/auto");
+
+/** slug -> URL of its placeholder image. */
+function autoImages(): Map<string, string> {
+  const found = new Map<string, string>();
+  if (!existsSync(AUTO_OG_DIR)) return found;
+  for (const f of readdirSync(AUTO_OG_DIR)) {
+    const match = /^(.+)\.[0-9a-f]{12}\.jpg$/.exec(f);
+    if (match) found.set(match[1], `/og/auto/${f}`);
+  }
+  return found;
+}
 
 export type ChapterMeta = {
   slug: string;
@@ -12,14 +26,20 @@ export type ChapterMeta = {
   description: string;
   date: string; // ISO
   minutes: number;
-  /** Share image, from `image:` in the front-matter (made in the OG studio, /_og). */
+  /**
+   * Share image: `image:` in the front-matter (made in the OG studio, /_og),
+   * or else the post's placeholder from public/og/auto.
+   */
   image?: string;
   file: string; // absolute path
 };
 
 // Pages with `published: false` in their front-matter are drafts: listed by the
 // dev server, left out of builds. `published` defaults to true.
-export function readChapters({ drafts = false } = {}): ChapterMeta[] {
+// `ownImagesOnly` leaves the placeholder images out (og-placeholder.ts asks
+// which posts need one).
+export function readChapters({ drafts = false, ownImagesOnly = false } = {}): ChapterMeta[] {
+  const auto = ownImagesOnly ? new Map<string, string>() : autoImages();
   return readdirSync(CONTENT_DIR)
     .filter((f) => /\.mdx?$/.test(f))
     .flatMap((f): ChapterMeta[] => {
@@ -40,7 +60,11 @@ export function readChapters({ drafts = false } = {}): ChapterMeta[] {
         description: String(fm.description ?? ""),
         date: date.toISOString(),
         minutes: Math.max(1, Math.round(body.split(/\s+/).length / 220)),
-        ...(fm.image ? { image: String(fm.image) } : {}),
+        ...(fm.image
+          ? { image: String(fm.image) }
+          : auto.has(slug)
+            ? { image: auto.get(slug) }
+            : {}),
         file,
       }];
     })

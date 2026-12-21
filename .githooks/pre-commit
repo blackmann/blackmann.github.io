@@ -1,16 +1,31 @@
 #!/bin/sh
-# Narrates new and changed posts with Kokoro (narrate.ts) and adds the audio
-# to the commit. Only posts whose text, voice or speed changed are spoken
-# again. Skip once with: SKIP_NARRATION=1 git commit …
-[ -n "$SKIP_NARRATION" ] && exit 0
+# Two things are made here and added to the commit:
+#
+# 1. Narration: new and changed posts are read aloud with Kokoro (narrate.ts).
+#    Only posts whose text, voice or speed changed are spoken again.
+#    Skip once with: SKIP_NARRATION=1 git commit …
+#
+# 2. Placeholder share images (og-placeholder.ts) for posts with no `image:`
+#    of their own. Only missing and changed ones are drawn.
+#    Skip once with: SKIP_OG=1 git commit …
+staged=$(git diff --cached --name-only)
 
 # Only commits that can change what is spoken.
-git diff --cached --name-only |
-  grep -qE '^(content/|app/components/|app/lib/narration\.ts|narration\.config\.json|narrate\.ts|kokoro-worker\.py|pyproject\.toml|uv\.lock|mdx\.config\.ts|rehype-)' ||
-  exit 0
-
-if ! node narrate.ts; then
-  echo "pre-commit: narration failed. Commit with SKIP_NARRATION=1 to skip it." >&2
-  exit 1
+if [ -z "$SKIP_NARRATION" ] &&
+  echo "$staged" | grep -qE '^(content/|app/components/|app/lib/narration\.ts|narration\.config\.json|narrate\.ts|kokoro-worker\.py|pyproject\.toml|uv\.lock|mdx\.config\.ts|rehype-)'; then
+  if ! node narrate.ts; then
+    echo "pre-commit: narration failed. Commit with SKIP_NARRATION=1 to skip it." >&2
+    exit 1
+  fi
+  git add -A public/narration
 fi
-git add -A public/narration
+
+# Only commits that can change a post's title, its image, or the design.
+if [ -z "$SKIP_OG" ] &&
+  echo "$staged" | grep -qE '^(content/|content\.ts|og-placeholder\.ts|public/og/)'; then
+  if ! node og-placeholder.ts; then
+    echo "pre-commit: placeholder share images failed. Commit with SKIP_OG=1 to skip them." >&2
+    exit 1
+  fi
+  git add -A public/og/auto
+fi

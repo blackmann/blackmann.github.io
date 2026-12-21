@@ -147,7 +147,7 @@ function chrome(): string {
   return found;
 }
 
-function renderPng(html: string, png: string): Promise<void> {
+export function renderPng(html: string, png: string): Promise<void> {
   return new Promise((done, fail) => {
     const child = spawn(chrome(), [
       "--headless",
