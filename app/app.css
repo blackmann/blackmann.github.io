@@ -2418,6 +2418,8 @@ html::-webkit-scrollbar-thumb:hover {
     color-mix(in srgb, currentColor 18%, transparent) 0
   );
   cursor: pointer;
+  /* A drag along it is a seek, never the start of a scroll or a page pull. */
+  touch-action: none;
 }
 
 .listen-scrub::-webkit-slider-thumb {

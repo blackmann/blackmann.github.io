@@ -2,7 +2,16 @@
 // highlights the spoken word (and its sentence) and keeps it in view. Used
 // by the reader and the voice studio.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 import {
   alignWords,
   sentenceBounds,
@@ -98,6 +107,13 @@ export function useNarrationPlayer({
   const el = () => (audio.current ??= new Audio());
   const rateRef = useRef(1);
   const primed = useRef(false);
+  // A finger (or mouse) is dragging the scrubber: `time` is where it points,
+  // not where the audio is, until it lets go.
+  const dragging = useRef(false);
+  // The audio's own position can't be trusted while it is dragged or still
+  // seeking: phones report the old position (or one from an earlier seek)
+  // for a while, which would pull the scrubber and the highlight back.
+  const settled = (a: HTMLAudioElement) => !dragging.current && !a.seeking;
 
   useEffect(() => {
     const a = el();
@@ -108,7 +124,9 @@ export function useNarrationPlayer({
       setPlaying(false);
       ended.current?.();
     };
-    const onSeeked = () => setTime(a.currentTime);
+    const onSeeked = () => {
+      if (settled(a)) setTime(a.currentTime);
+    };
     a.addEventListener("play", onPlay);
     a.addEventListener("pause", onPause);
     a.addEventListener("ended", onEnd);
@@ -128,12 +146,14 @@ export function useNarrationPlayer({
     const a = el();
     let frame = requestAnimationFrame(function tick() {
       const t = a.currentTime;
-      if (until.current !== null && t >= until.current) {
-        until.current = null;
-        a.pause();
-        ended.current?.();
+      if (settled(a)) {
+        if (until.current !== null && t >= until.current) {
+          until.current = null;
+          a.pause();
+          ended.current?.();
+        }
+        setTime(t);
       }
-      setTime(t);
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
@@ -202,6 +222,32 @@ export function useNarrationPlayer({
     setTime(t);
     setFollowing(true);
   }, []);
+
+  /**
+   * Handlers for a range input over the track. Dragging only previews (the
+   * time, the highlight, the page); the audio seeks once, on letting go.
+   * The keyboard, which has no drag, seeks on every change.
+   */
+  const scrubber = useMemo(() => {
+    const drop = (e: PointerEvent<HTMLInputElement>) => {
+      if (!dragging.current) return;
+      dragging.current = false;
+      seekTime(Number(e.currentTarget.value));
+    };
+    return {
+      onPointerDown: () => {
+        dragging.current = true;
+      },
+      onChange: (e: ChangeEvent<HTMLInputElement>) => {
+        const t = Number(e.currentTarget.value);
+        if (!dragging.current) return seekTime(t);
+        setTime(t);
+        setFollowing(true);
+      },
+      onPointerUp: drop,
+      onPointerCancel: drop,
+    };
+  }, [seekTime]);
 
   // ---- where in the page the audio is ----
   const byWord = useMemo(() => {
@@ -311,7 +357,8 @@ export function useNarrationPlayer({
     if (rect.top < view.top + view.height * 0.15 || rect.bottom > view.top + view.height * 0.7) {
       box.scrollTo({
         top: box.scrollTop + rect.top - view.top - view.height * 0.35,
-        behavior: "smooth",
+        // Smooth scrolls started on every move of a drag never get anywhere.
+        behavior: dragging.current ? "instant" : "smooth",
       });
     }
   }, [index, active, words, follow, following, scroller]);
@@ -343,7 +390,11 @@ export function useNarrationPlayer({
     const pane = scroller?.current;
     if ((scroller && !pane) || !playing) return;
     const box = scrollEvents(pane);
-    const leave = () => setFollowing(false);
+    // (Dragging the scrubber is a touchmove too, but not a scroll.)
+    const leave = (e?: Event) => {
+      if (e?.target instanceof HTMLInputElement && e.target.type === "range") return;
+      setFollowing(false);
+    };
     const keys = (e: KeyboardEvent) => {
       if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) leave();
     };
@@ -372,6 +423,7 @@ export function useNarrationPlayer({
     rate,
     setRate,
     seekTime,
+    scrubber,
     seekWord,
     cueFrom,
     step,

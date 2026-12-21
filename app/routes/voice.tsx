@@ -424,7 +424,7 @@ export default function VoiceStudio() {
             step={0.01}
             value={player.time}
             disabled={!player.track}
-            onChange={(e) => player.seekTime(Number(e.target.value))}
+            {...player.scrubber}
             style={{ "--p": total ? player.time / total : 0 } as React.CSSProperties}
           />
           <div className="studio-times">

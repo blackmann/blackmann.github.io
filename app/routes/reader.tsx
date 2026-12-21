@@ -409,7 +409,7 @@ function Reader({ routeIndex }: { routeIndex: number }) {
         max={player.duration || 1}
         step={0.1}
         value={player.time}
-        onChange={(e) => player.seekTime(Number(e.target.value))}
+        {...player.scrubber}
         aria-label="Position"
         style={
           {

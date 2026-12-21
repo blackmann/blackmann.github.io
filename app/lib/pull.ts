@@ -615,6 +615,8 @@ export function createPull(root: HTMLElement, options: PullOptions) {
   const onTouchStart = (event: TouchEvent) => {
     if (going || held || reducedMotion() || event.touches.length !== 1) return;
     if (event.timeStamp < armAt) return;
+    // A drag on a slider (the listening scrubber) is not a pull on the page.
+    if (event.target instanceof HTMLInputElement && event.target.type === "range") return;
     const atEdge =
       (toEdge("next") <= 2 && can("next")) ||
       (toEdge("prev") <= 2 && can("prev"));
