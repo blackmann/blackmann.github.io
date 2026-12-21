@@ -2309,25 +2309,42 @@ html::-webkit-scrollbar-thumb:hover {
   }
 }
 
-/* The fade eases out (an ease-in-out curve in stops), so the glass thins
-   away over most of the band's height instead of ending on a line. */
+/* The band is the top slice of a wide circle: tallest in the middle of the
+   screen, its edge curving down to the screen's two bottom corners. The
+   mask is that circle (an ellipse, as it follows the screen's width), its
+   centre four band-heights under the screen's foot, so its top touches the
+   band's and it meets the foot at the screen's edges. Its edge eases out
+   (an ease-in-out curve in stops), so the glass thins away along the curve
+   instead of ending on a line. */
 .listen-band {
-  --listen-fade: linear-gradient(
-    to top,
-    #000 0%,
-    #000 30%,
-    rgb(0 0 0 / 0.92) 40%,
-    rgb(0 0 0 / 0.76) 50%,
-    rgb(0 0 0 / 0.56) 60%,
-    rgb(0 0 0 / 0.36) 70%,
-    rgb(0 0 0 / 0.19) 80%,
-    rgb(0 0 0 / 0.07) 90%,
+  /* The glass has a bevelled, lit rim on every side. The band runs
+     --listen-bleed past each side of the screen, so the rims at its sides
+     fall offscreen. The foot's rim stays, as that is where the page shows
+     bent through the glass, but for its lit line: that one sits
+     --listen-sink under the screen's foot, where it drew a border. */
+  --listen-bleed: 64px;
+  --listen-sink: 4px;
+  --listen-fade: radial-gradient(
+    ellipse 83.33% 500% at 50% 500%,
+    #000 86%,
+    rgb(0 0 0 / 0.92) 88%,
+    rgb(0 0 0 / 0.76) 90%,
+    rgb(0 0 0 / 0.56) 92%,
+    rgb(0 0 0 / 0.36) 94%,
+    rgb(0 0 0 / 0.19) 96%,
+    rgb(0 0 0 / 0.07) 98%,
     transparent 100%
   );
-  width: 100%;
-  padding: 110px 12px max(12px, env(safe-area-inset-bottom));
-  -webkit-mask-image: var(--listen-fade);
-  mask-image: var(--listen-fade);
+  width: calc(100% + 2 * var(--listen-bleed));
+  margin: 0 calc(-1 * var(--listen-bleed)) calc(-1 * var(--listen-sink));
+  padding: 110px calc(12px + var(--listen-bleed))
+    calc(max(12px, env(safe-area-inset-bottom)) + var(--listen-sink));
+  /* The mask spans the screen, not the bleed (a radius that mixes % and px
+     is no radius to Chrome). */
+  -webkit-mask: var(--listen-fade) var(--listen-bleed) 0 /
+    calc(100% - 2 * var(--listen-bleed)) 100% no-repeat;
+  mask: var(--listen-fade) var(--listen-bleed) 0 /
+    calc(100% - 2 * var(--listen-bleed)) 100% no-repeat;
 }
 
 .listen-bar {
