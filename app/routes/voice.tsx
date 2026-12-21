@@ -298,14 +298,15 @@ export default function VoiceStudio() {
 
   useEffect(() => {
     const registry = typeof CSS !== "undefined" ? CSS.highlights : undefined;
-    if (!registry) return;
-    if (selection && words[selection[1]])
-      registry.set(
-        "tts-selection",
-        new Highlight(...spanRanges(words, selection[0], selection[1])),
-      );
-    else registry.delete("tts-selection");
-    return () => void registry.delete("tts-selection");
+    if (!registry || !selection || !words[selection[1]]) return;
+    // Cleared before it's dropped: Safari doesn't repaint a Highlight that's
+    // just deleted from the registry (see narration-player).
+    const mark = new Highlight(...spanRanges(words, selection[0], selection[1]));
+    registry.set("tts-selection", mark);
+    return () => {
+      mark.clear();
+      registry.delete("tts-selection");
+    };
   }, [selection, words]);
 
   // ---- keyboard ----

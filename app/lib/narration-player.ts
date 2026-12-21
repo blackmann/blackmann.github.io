@@ -260,30 +260,44 @@ export function useNarrationPlayer({
   );
 
   // ---- highlights ----
+  // One Highlight per name, registered once, its ranges swapped in place:
+  // Safari doesn't repaint text whose Highlight is replaced or deleted from
+  // the registry (old sentences stay lit), but does when a range is removed
+  // from a Highlight.
+  const marks = useRef<Record<(typeof NAMES)[number], Highlight> | null>(null);
   useEffect(() => {
     const registry = typeof CSS !== "undefined" ? CSS.highlights : undefined;
-    if (!registry) return;
-    const w = words[index];
-    if (!active || !w || !w.node.isConnected) {
-      for (const n of NAMES) registry.delete(n);
-      return;
-    }
+    if (!registry || typeof Highlight === "undefined") return;
+    const word = new Highlight();
     // Above the sentence (they overlap), so the word's own text colour shows.
-    const word = new Highlight(wordRange(w));
     word.priority = 1;
+    const sentence = new Highlight();
     registry.set("tts-word", word);
+    registry.set("tts-sentence", sentence);
+    marks.current = { "tts-word": word, "tts-sentence": sentence };
+    return () => {
+      word.clear();
+      sentence.clear();
+      for (const n of NAMES) registry.delete(n);
+      marks.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const m = marks.current;
+    if (!m) return;
+    const word = m["tts-word"];
+    const line = m["tts-sentence"];
+    word.clear();
+    line.clear();
+    const w = words[index];
+    if (!active || !w || !w.node.isConnected) return;
+    word.add(wordRange(w));
     if (sentence) {
       const [a, b] = sentenceBounds(words, index);
-      registry.set("tts-sentence", new Highlight(...spanRanges(words, a, b)));
-    } else registry.delete("tts-sentence");
+      for (const r of spanRanges(words, a, b)) line.add(r);
+    }
   }, [active, index, words, sentence]);
-
-  useEffect(
-    () => () => {
-      for (const n of NAMES) CSS.highlights?.delete(n);
-    },
-    [],
-  );
 
   // ---- follow along: keep the spoken word in the reading band ----
   useEffect(() => {
