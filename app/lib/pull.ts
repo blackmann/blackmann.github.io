@@ -174,6 +174,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
     topCard: find(".peek-top-card"),
     topInner: find(".peek-top-card .peek-page"),
     topPill: find(".peek-top .peek-pill"),
+    toc: find(".toc"),
   });
   let p = parts();
 
@@ -229,6 +230,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
       pill.style.removeProperty("--progress");
     }
     if (p.layer) p.layer.style.visibility = "";
+    p.toc?.style.removeProperty("--toc-pull");
     p.topPill?.removeAttribute("data-shown");
     syncPill();
   };
@@ -311,6 +313,9 @@ export function createPull(root: HTMLElement, options: PullOptions) {
       p.topInner.style.transform = `translate3d(0, ${(seat * (1 - arrive)).toFixed(2)}px, 0)`;
     }
     if (dir === "prev" && p.layer) p.layer.style.visibility = "visible";
+
+    // The contents stay fixed over the page, so they fade out with the pull.
+    p.toc?.style.setProperty("--toc-pull", near.toFixed(4));
 
     const pill = dir === "next" ? p.pill : p.topPill;
     if (pill) {

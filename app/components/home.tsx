@@ -12,6 +12,7 @@ import { indexOfSlug, preload } from "~/lib/chapters";
 import { IntroContext } from "~/lib/intro";
 import { Bleed, Wide } from "./bleed";
 import { ArcCarousel, type ArcItem } from "./arc-carousel";
+import { DitherArt } from "./dither-art";
 import { HelloSvg } from "./hello";
 import { ProudlyGhanaian } from "./proudly-ghanaian";
 import { Shot } from "./shot";
@@ -50,8 +51,9 @@ const MADE: ArcItem[] = [
 ];
 
 /**
- * The home page: a hello that writes itself and leaves a dot behind, two
- * cells about me, and a curved carousel of things I've made.
+ * The home page: a dithered black hole at the top right, a hello that writes
+ * itself and leaves a dot behind, two cells about me, and a curved carousel
+ * of things I've made.
  * Rendered from app/pages/home.mdx.
  *
  * The entry (the hello, the text fading up, the carousel's spin) plays once
@@ -69,20 +71,25 @@ export function Home() {
 
   return (
     <div className="home-page" data-settled={intro ? undefined : ""}>
+      <DitherArt />
       <Wide>
         <Hello intro={intro} />
         <div className="home-cells">
           <section>
             <h2 className="home-lead">
-              I'm fascinated by the universe 🌠. Its vastness and infinity;{" "}
-              <span className="home-pink">let me show you</span>.{" "}
-              <span className="home-muted">Anyways,</span> my name is De-Great.
-              A super-creative ex-programmer exploring
-              electrical/robotics engineering.
+              <Backed>
+                I'm fascinated by the universe 🌠. Its vastness and infinity;{" "}
+                <span className="home-pink">let me show you</span>.{" "}
+                <span className="home-muted">Anyways,</span> my name is
+                De-Great. A super-creative ex-programmer exploring
+                electrical/robotics engineering.
+              </Backed>
             </h2>
             <p className="home-muted">
-              Welcome to my site. Over here, you'd find posts on anything I'm
-              interested in or working on. <Bolt />
+              <Backed>
+                Welcome to my site. Over here, you'd find posts on anything I'm
+                interested in or working on. <Bolt />
+              </Backed>
             </p>
             <ProudlyGhanaian />
           </section>
@@ -98,6 +105,17 @@ export function Home() {
     </div>
   );
 }
+
+/**
+ * Text over the artwork: the page's colour behind each line of it, soft at
+ * the edges, so it takes the shape of the paragraph. The inner span lifts the
+ * words above the backing of the lines after them (see .home-backed).
+ */
+const Backed = ({ children }: { children: ReactNode }) => (
+  <span className="home-backed">
+    <span>{children}</span>
+  </span>
+);
 
 /** The entry has played since the document loaded. */
 let introPlayed = false;

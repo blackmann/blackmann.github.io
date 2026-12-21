@@ -904,7 +904,8 @@ html::-webkit-scrollbar-thumb:hover {
 
 /* ---------- table of contents (wide screens) ----------
    page-toc.tsx: the page's headings in the sidenote column. It fades as a
-   sidenote or full-width block comes near (--toc-clear, 0 to 1). */
+   sidenote or full-width block comes near (--toc-clear, 0 to 1), and as the
+   page is pulled away towards another. */
 
 .toc {
   display: none;
@@ -929,8 +930,16 @@ html::-webkit-scrollbar-thumb:hover {
     scrollbar-width: none;
     font-size: 0.875rem;
     line-height: 1.35;
-    opacity: var(--toc-clear, 1);
+    /* --toc-pull (pull.ts, 0 to 1): how far a pull to another page has come. */
+    opacity: calc(var(--toc-clear, 1) * (1 - var(--toc-pull, 0)));
     animation: toc-in 0.5s 0.3s ease-out backwards;
+  }
+
+  /* The page is turning: gone until the next page brings its own. */
+  .reader[data-stage="going"] .toc {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease-out;
   }
 
   /* Mostly faded: not in the way of the note's text. */
@@ -1091,8 +1100,52 @@ html::-webkit-scrollbar-thumb:hover {
    carousel. Direction from blackmann/nuevo, in the site's fonts. */
 
 .home {
+  /* Holds <DitherArt>, behind the content. */
+  position: relative;
+  isolation: isolate;
   padding-top: 56px; /* clears the pages menu on narrow screens */
   padding-bottom: 48px;
+}
+
+/* <DitherArt>: the page's top right corner (the page, not the column: it is
+   stepped out to the edge the way <Bleed> is). The canvas inside sizes
+   itself, to a whole number of dots. */
+.dither-art {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: calc((100% - var(--content-w, 100vw)) / 2);
+  width: min(var(--content-w, 100vw), 1280px);
+  height: min(860px, 105vw);
+  overflow: hidden;
+  color: var(--fg);
+  pointer-events: none;
+  animation: dither-art-in 1.8s 0.3s ease-out backwards;
+}
+
+.dither-art canvas {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: block;
+  image-rendering: pixelated;
+}
+
+@keyframes dither-art-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.home-page[data-settled] .dither-art {
+  animation: none;
+}
+
+/* Not on phones: there is no room beside the content for it. */
+@media (max-width: 720px) {
+  .dither-art {
+    display: none;
+  }
 }
 
 .home-page {
@@ -1232,6 +1285,23 @@ html::-webkit-scrollbar-thumb:hover {
    the hello is run to its end there). */
 .home-page[data-settled] :is(.home-lead, .home-lead + p, .pg-ring, .arc-track) {
   animation: none;
+}
+
+/* <Backed>: the page's colour behind the words, line by line, so <DitherArt>
+   never runs through them. The shadow is the soft edge. A line's backing is
+   painted after the line before it, so the words sit in a positioned span,
+   above every line's backing. */
+.home-backed {
+  padding-block: 0.2em;
+  border-radius: 18px;
+  background: var(--bg);
+  box-shadow: 0 0 16px 12px var(--bg);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.home-backed > span {
+  position: relative;
 }
 
 .home-pink {
