@@ -36,6 +36,7 @@
     "rehype-raw": "^7.0.0",
     "remark-frontmatter": "^5.0.0",
     "remark-gfm": "^4.0.1",
+    "sharp": "^0.35.6",
     "shiki": "^4.6.0",
     "tailwindcss": "^4.2.2",
     "typescript": "^5.9.3",

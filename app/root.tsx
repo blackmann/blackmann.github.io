@@ -34,6 +34,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           media="(prefers-color-scheme: dark)"
         />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="alternate" type="application/rss+xml" title="GR" href="/rss.xml" />
         <Meta />
         <Links />
         {import.meta.env.PROD && (

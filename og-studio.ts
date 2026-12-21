@@ -7,22 +7,24 @@
 //   threads/<id>.json    conversations with Claude Code or Codex
 //
 // A thread is one agent session: each message runs the CLI again with
-// --resume, so the agent remembers the thread. "Use" copies a version to
-// public/og/<slug>.png and sets `image:` in the post's frontmatter.
+// --resume, so the agent remembers the thread. "Use" publishes a version as an
+// optimized JPEG, public/og/<slug>.jpg, and sets `image:` in the post's
+// frontmatter. The PNG renders stay here as the lossless working copies.
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import sharp from "sharp";
 import type { Plugin } from "vite";
 import { readChapters, type ChapterMeta } from "./content.ts";
 
@@ -31,6 +33,8 @@ const OG_DIR = resolve(ROOT, "og");
 const PUBLIC_OG = resolve(ROOT, "public/og");
 const WIDTH = 1200;
 const HEIGHT = 630;
+/** Published images stay under this; some unfurlers give up on large ones. */
+const MAX_BYTES = 300_000;
 
 const CHROME_PATHS = [
   process.env.CHROME_PATH,
@@ -177,6 +181,25 @@ async function renderStale(slug: string): Promise<number[]> {
     changed.push(v);
   }
   return changed;
+}
+
+/**
+ * The published image: a JPEG (mozjpeg, progressive) at the highest quality
+ * that fits MAX_BYTES. Colour is kept at full resolution (4:4:4) so text edges
+ * stay clean.
+ */
+export async function publishJpeg(png: string, jpg: string): Promise<number> {
+  let data: Buffer | undefined;
+  for (const quality of [88, 82, 76, 70, 62, 54]) {
+    data = await sharp(png)
+      .resize(WIDTH, HEIGHT, { fit: "cover" })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality, mozjpeg: true, progressive: true, chromaSubsampling: "4:4:4" })
+      .toBuffer();
+    if (data.length <= MAX_BYTES) break;
+  }
+  writeFileSync(jpg, data!);
+  return data!.length;
 }
 
 // ---------- the agents ----------
@@ -500,9 +523,11 @@ export function ogStudioDevServer(): Plugin {
             const png = join(postDir(p.slug), `v${Number(v)}.png`);
             if (!existsSync(png)) return json(404, { error: `v${v} has no render` });
             mkdirSync(PUBLIC_OG, { recursive: true });
-            copyFileSync(png, join(PUBLIC_OG, `${p.slug}.png`));
-            if (frontmatter) setFrontmatterImage(p, `/og/${p.slug}.png`);
-            return json(200, { image: `/og/${p.slug}.png` });
+            const bytes = await publishJpeg(png, join(PUBLIC_OG, `${p.slug}.jpg`));
+            // An image published before the studio wrote JPEGs.
+            rmSync(join(PUBLIC_OG, `${p.slug}.png`), { force: true });
+            if (frontmatter) setFrontmatterImage(p, `/og/${p.slug}.jpg`);
+            return json(200, { image: `/og/${p.slug}.jpg`, bytes });
           }
 
           // Files under og/<slug>/: renders, sources, attachments.

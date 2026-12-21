@@ -168,11 +168,11 @@ export default function OgStudio() {
 
   async function use(v: number, frontmatter: boolean) {
     try {
-      await api(`/use?slug=${slug}`, {
+      const { bytes } = await api<{ bytes: number }>(`/use?slug=${slug}`, {
         method: "POST",
         body: JSON.stringify({ v, frontmatter }),
       });
-      setToast(`Saved v${v} to public/og/${slug}.png`);
+      setToast(`Saved v${v} to public/og/${slug}.jpg · ${Math.round(bytes / 1000)} KB`);
       setTimeout(() => setToast(""), 3500);
       loadPosts();
     } catch (e) {
@@ -247,7 +247,7 @@ export default function OgStudio() {
                   ? [`v${shownVersion.v} · og/${slug}/v${shownVersion.v}.html`, shownVersion.png ? "1200 × 630" : "rendering…"]
                   : post.image
                     ? [`public${post.image}`, "in use"]
-                    : [`public/og/${slug}.png`, "—"]
+                    : [`public/og/${slug}.jpg`, "—"]
               }
             />
           )}
