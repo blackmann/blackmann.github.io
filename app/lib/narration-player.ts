@@ -316,8 +316,10 @@ export function useNarrationPlayer({
     }
   }, [index, active, words, follow, following, scroller]);
 
-  // Once it has stopped following: is the spoken word above or below?
+  // Once it has stopped following: is the spoken word above or below the
+  // Follow button (the middle of the view until the button is attached)?
   const [away, setAway] = useState<"up" | "down">("down");
+  const refollowButton = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     const pane = scroller?.current;
     const w = words[index];
@@ -327,7 +329,9 @@ export function useNarrationPlayer({
     const measure = () => {
       const rect = wordRange(w).getBoundingClientRect();
       const view = scrollView(pane);
-      setAway(rect.top < view.top + view.height / 2 ? "up" : "down");
+      const button = refollowButton.current?.getBoundingClientRect();
+      const line = button ? button.top + button.height / 2 : view.top + view.height / 2;
+      setAway(rect.top < line ? "up" : "down");
     };
     measure();
     box.addEventListener("scroll", measure, { passive: true });
@@ -375,5 +379,7 @@ export function useNarrationPlayer({
     refollow: () => setFollowing(true),
     /** Where the spoken word is, while the page is not following it. */
     away,
+    /** Attach to the Follow button so `away` is measured from it. */
+    refollowButton,
   };
 }

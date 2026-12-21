@@ -366,7 +366,7 @@ export default function VoiceStudio() {
           />
         </div>
         {!player.following && player.playing && (
-          <button className="studio-refollow" onClick={player.refollow}>
+          <button className="studio-refollow" ref={player.refollowButton} onClick={player.refollow}>
             <span aria-hidden>{player.away === "up" ? "↑" : "↓"}</span> Follow
           </button>
         )}

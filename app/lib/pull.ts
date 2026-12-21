@@ -184,8 +184,35 @@ export function createPull(root: HTMLElement, options: PullOptions) {
     scroller.style.overflowY = on ? "hidden" : "";
   };
 
+  /**
+   * Lift the next page's card out of the document onto the screen, where it
+   * sits now. At rest it is clipped at the end of the content, so it never
+   * adds scroll; but mobile Safari keeps a strip under the end for its tool
+   * bar, and a card rising from there would show its cut edge. Fixed, it
+   * runs on under the bar, as the previous page's card (.peek-top) does.
+   */
+  const pin = () => {
+    const card = p.card;
+    if (!card) return;
+    const live = card.style.transform;
+    card.style.position = card.style.top = card.style.left = "";
+    card.style.right = card.style.width = "";
+    card.style.transform = "none";
+    const { top, left, width } = card.getBoundingClientRect();
+    card.style.transform = live;
+    card.style.position = "fixed";
+    card.style.top = `${top}px`;
+    card.style.left = `${left}px`;
+    card.style.right = "auto";
+    card.style.width = `${width}px`;
+  };
+
   /** Remove every inline style a pull set, returning to the CSS rest state. */
   const clear = () => {
+    if (p.card) {
+      p.card.style.position = p.card.style.top = p.card.style.left = "";
+      p.card.style.right = p.card.style.width = "";
+    }
     for (const el of [p.sheet, p.card, p.topCard, p.topInner]) {
       if (!el) continue;
       el.style.transform = "";
@@ -228,6 +255,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
 
     if (which === "next") {
       if (p.sheet) p.sheet.style.transformOrigin = "50% 100%";
+      pin();
     } else {
       if (p.sheet) p.sheet.style.transformOrigin = "50% 0";
       // Show the previous page's whole header (title and description) with
@@ -489,6 +517,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
   };
 
   const onScroll = () => {
+    if (dir === "next" && !going) pin(); // the page moved under the card
     syncPill();
     if (!going && !held && mode === "follow" && dir && toEdge(dir) > 2) drain();
   };
@@ -678,6 +707,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
 
   const onResize = () => {
     root.style.setProperty("--content-w", `${scroller.clientWidth}px`);
+    if (dir === "next" && !going) pin();
     syncPill();
   };
   const onHidden = () => {

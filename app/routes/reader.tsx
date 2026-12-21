@@ -512,7 +512,7 @@ function Reader({ routeIndex }: { routeIndex: number }) {
           }}
         >
           {!player.following && player.playing && (
-            <button className="listen-refollow" onClick={player.refollow}>
+            <button className="listen-refollow" ref={player.refollowButton} onClick={player.refollow}>
               <span aria-hidden>{player.away === "up" ? "↑" : "↓"}</span> Follow
             </button>
           )}
