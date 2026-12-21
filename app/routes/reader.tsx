@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
 } from "react";
 import {
@@ -24,30 +25,34 @@ import { loadNarration, useNarrationPlayer } from "~/lib/narration-player";
 import { PagesDial } from "~/components/pages-dial";
 import { PagesMenu } from "~/components/pages-menu";
 import { PageToc } from "~/components/page-toc";
+import { scrollingBox, scrollView } from "~/lib/page-scroll";
 
 // Marks a navigation that came from pulling a card in, so the new page does
 // not play its own entrance on top of the card animation.
 const VIA_PULL = "pull";
 const POSITIONS_KEY = "reader-scroll";
 
-// Puts the page at a spot at once: the scroller itself is smooth, for
-// #links (app.css), but the reader's own moves must not be.
-function jump(el: HTMLElement, top: number) {
-  el.scrollTo({ top, behavior: "instant" });
+// Puts the page at a spot at once: the document scrolls smoothly, for
+// #links (app.css), but the reader's own moves must not.
+function jump(top: number) {
+  window.scrollTo({ top, behavior: "instant" });
 }
 
 // Where the URL's #fragment is in the page, if it names something there.
-function fragmentTop(el: HTMLElement): number | null {
+function fragmentTop(): number | null {
   const id = decodeURIComponent(window.location.hash.slice(1));
   const target = id ? document.getElementById(id) : null;
-  if (!target || !el.contains(target)) return null;
+  if (!target?.closest(".sheet")) return null;
   return (
-    target.getBoundingClientRect().top -
-    el.getBoundingClientRect().top +
-    el.scrollTop -
+    target.getBoundingClientRect().top +
+    window.scrollY -
     (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
   );
 }
+
+// The page being read takes focus, so the keys scroll the document from it.
+const focusPage = (reader: HTMLElement | null) =>
+  reader?.querySelector<HTMLElement>(".sheet")?.focus({ preventScroll: true });
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -75,17 +80,17 @@ export default function ReaderLayout() {
 }
 
 /**
- * One page at a time, in its own scroll container, so the scrollbar is that
- * page's alone and the browser never rubber-bands the document. A card of the
- * next page peeks below the end, one of the previous page waits above the
- * top, and `createPull` turns pushing past either edge into a page turn.
+ * One page at a time. It scrolls the document itself, so mobile browsers can
+ * tuck their bars away and run it under the status bar; overscroll is off,
+ * so the document never rubber-bands. A card of the next page peeks below
+ * the end, one of the previous page waits above the top, and `createPull`
+ * turns pushing past either edge into a page turn.
  */
 function Reader({ routeIndex }: { routeIndex: number }) {
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
   const root = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const pull = useRef<ReturnType<typeof createPull> | null>(null);
   const firstKey = useRef(location.key);
   const positions = useRef<Record<string, number>>({});
@@ -160,19 +165,18 @@ function Reader({ routeIndex }: { routeIndex: number }) {
   // (the pages menu fills with it). Measured to the end of the page itself,
   // not the next page's card below it.
   useEffect(() => {
-    const el = scroller.current!;
     let frame = 0;
     let jumpTimer = 0;
     const measure = () => {
       frame = 0;
-      const sheet = el.querySelector<HTMLElement>(".sheet");
+      const sheet = root.current!.querySelector<HTMLElement>(".sheet");
       if (!sheet) return;
       const end =
-        sheet.getBoundingClientRect().bottom -
-        el.getBoundingClientRect().top +
-        el.scrollTop -
-        el.clientHeight;
-      const read = end <= 0 ? 1 : Math.min(1, Math.max(0, el.scrollTop / end));
+        sheet.getBoundingClientRect().bottom +
+        window.scrollY -
+        scrollView().height;
+      const read =
+        end <= 0 ? 1 : Math.min(1, Math.max(0, window.scrollY / end));
       const node = root.current!;
       const before = parseFloat(node.style.getPropertyValue("--read"));
       // A jump: let the fill glide there (see [data-read-jump] in the CSS).
@@ -191,20 +195,22 @@ function Reader({ routeIndex }: { routeIndex: number }) {
       if (!frame) frame = requestAnimationFrame(measure);
     };
     schedule();
-    el.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(jumpTimer);
-      el.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
   }, [routeIndex]);
 
-  // The page scrolls inside our own element, so remember where each history
-  // entry was and put it back on Back, Forward and reload.
+  // The reader places the page itself (the router's and the browser's own
+  // restoration would fight it), so remember where each history entry was
+  // and put it back on Back, Forward and reload.
   useEffect(() => {
-    const el = scroller.current!;
+    const el = scrollingBox();
+    window.history.scrollRestoration = "manual";
     try {
       positions.current = JSON.parse(
         sessionStorage.getItem(POSITIONS_KEY) ?? "{}",
@@ -217,21 +223,22 @@ function Reader({ routeIndex }: { routeIndex: number }) {
     const [visit] = performance.getEntriesByType(
       "navigation",
     ) as PerformanceNavigationTiming[];
-    const returning = visit?.type === "reload" || visit?.type === "back_forward";
+    const returning =
+      visit?.type === "reload" || visit?.type === "back_forward";
     const saved = returning ? positions.current[key.current] : undefined;
-    jump(el, saved ?? fragmentTop(el) ?? 0);
+    jump(saved ?? fragmentTop() ?? 0);
     if (!window.history.state?.key) rekey();
-    el.focus({ preventScroll: true }); // so arrow keys and space scroll it
+    focusPage(root.current);
     // The page can still change height as fonts and images come in, and
     // Safari may briefly swap the page's body out while hydrating (cutting
     // the scroll short): hold the spot until the reader takes over (or a few
     // seconds pass).
     let release = () => {};
-    const sheet = el.querySelector(".sheet");
-    if (sheet && (saved !== undefined || fragmentTop(el) !== null)) {
+    const sheet = root.current!.querySelector(".sheet");
+    if (sheet && (saved !== undefined || fragmentTop() !== null)) {
       const pin = () => {
-        const top = saved ?? fragmentTop(el);
-        if (top !== null && Math.abs(el.scrollTop - top) >= 1) jump(el, top);
+        const top = saved ?? fragmentTop();
+        if (top !== null && Math.abs(el.scrollTop - top) >= 1) jump(top);
       };
       const watch = new ResizeObserver(pin);
       watch.observe(sheet);
@@ -240,25 +247,32 @@ function Reader({ routeIndex }: { routeIndex: number }) {
       release = () => {
         watch.disconnect();
         window.clearTimeout(timer);
-        for (const type of inputs) el.removeEventListener(type, release);
+        for (const type of inputs) window.removeEventListener(type, release);
       };
       for (const type of inputs)
-        el.addEventListener(type, release, { passive: true });
+        window.addEventListener(type, release, { passive: true });
     }
 
     // Links to a spot on this page (#…: the contents, footnotes) go through
     // the router, so each gets its own history entry and remembered place;
     // the reader then glides there (below).
     const follow = (event: globalThis.MouseEvent) => {
-      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      if (
+        event.defaultPrevented ||
+        event.button ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
         return;
       const link = (event.target as Element).closest?.("a[href^='#']");
       if (!link || link.closest(".peek, .peek-top")) return;
       event.preventDefault();
       const hash = link.getAttribute("href")!;
       if (hash === window.location.hash) {
-        const top = fragmentTop(el);
-        if (top !== null) el.scrollTo({ top });
+        const top = fragmentTop();
+        if (top !== null) window.scrollTo({ top });
         return;
       }
       go.current({ hash });
@@ -277,10 +291,10 @@ function Reader({ routeIndex }: { routeIndex: number }) {
         );
       } catch {}
     };
-    el.addEventListener("scroll", remember, { passive: true });
+    window.addEventListener("scroll", remember, { passive: true });
     window.addEventListener("pagehide", persist);
     return () => {
-      el.removeEventListener("scroll", remember);
+      window.removeEventListener("scroll", remember);
       window.removeEventListener("pagehide", persist);
       reader.removeEventListener("click", follow);
       release();
@@ -295,12 +309,12 @@ function Reader({ routeIndex }: { routeIndex: number }) {
     const samePage = shown.current === routeIndex;
     shown.current = routeIndex;
     if (location.key === firstKey.current && navigationType !== "POP") return;
-    const el = scroller.current!;
+    const el = scrollingBox();
     const saved = positions.current[location.key];
     if (samePage) {
       // Only the #fragment changed. Back and Forward return to where that
-      // entry was; following a link glides to its spot (the scroller is
-      // smooth, app.css).
+      // entry was; following a link glides to its spot (the document
+      // scrolls smoothly, app.css).
       if (rekeying.current) {
         // The same entry under its new key: stay put.
         rekeying.current = false;
@@ -309,35 +323,42 @@ function Reader({ routeIndex }: { routeIndex: number }) {
       }
       if (navigationType === "POP" && !window.history.state?.key) {
         // A new entry the browser made: a #fragment typed into the address.
-        el.scrollTo({ top: fragmentTop(el) ?? el.scrollTop });
+        window.scrollTo({ top: fragmentTop() ?? el.scrollTop });
         rekey();
         return;
       }
-      if (navigationType === "POP") jump(el, saved ?? fragmentTop(el) ?? 0);
-      else el.scrollTo({ top: fragmentTop(el) ?? 0 });
+      if (navigationType === "POP") jump(saved ?? fragmentTop() ?? 0);
+      else window.scrollTo({ top: fragmentTop() ?? 0 });
       return;
     }
-    jump(el, navigationType === "POP" ? (saved ?? 0) : 0);
+    jump(navigationType === "POP" ? (saved ?? 0) : 0);
     pull.current?.arrive(viaPull && navigationType !== "POP");
-    el.focus({ preventScroll: true });
+    focusPage(root.current);
   }, [location.key, navigationType, viaPull, routeIndex]);
 
   // ---- listening: the page read aloud (narrate.ts made the audio) ----
   const [words, setWords] = useState<Word[]>([]);
   const [listening, setListening] = useState(false);
-  const player = useNarrationPlayer({ words, scroller });
+  // The controls are on their way out (stopped): still shown while they go.
+  const [leaving, setLeaving] = useState(false);
+  const player = useNarrationPlayer({ words });
+  const compact = useMedia(COMPACT);
+  const dark = useMedia("(prefers-color-scheme: dark)");
   const narration = chapters[routeIndex].narration;
 
   useEffect(() => {
     player.load(null);
     setListening(false);
+    setLeaving(false);
     setWords([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeIndex]);
 
   const listen = () => {
-    if (listening) return player.playing ? player.pause() : player.play();
-    const article = scroller.current?.querySelector<HTMLElement>(".sheet > article");
+    if (listening && !leaving)
+      return player.playing ? player.pause() : player.play();
+    const article =
+      root.current?.querySelector<HTMLElement>(".sheet > article");
     if (!article || !narration) return;
     // Start the audio inside the click (Safari only allows it there); the
     // word timings follow when their file arrives.
@@ -345,6 +366,7 @@ function Reader({ routeIndex }: { routeIndex: number }) {
     player.load({ src, cues: [], duration: 0 });
     player.play();
     setListening(true);
+    setLeaving(false);
     const found = collectWords(article);
     setWords(found);
     loadNarration(narration, found).then(
@@ -353,9 +375,12 @@ function Reader({ routeIndex }: { routeIndex: number }) {
     );
   };
 
+  // The audio stops at once; the controls animate out (app.css), then go.
   const stopListening = () => {
     player.load(null);
-    setListening(false);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+      setListening(false);
+    else setLeaving(true);
   };
 
   const turn = (dir: Dir) => (event: MouseEvent) => {
@@ -365,6 +390,53 @@ function Reader({ routeIndex }: { routeIndex: number }) {
     pull.current?.go(dir);
   };
 
+  // The controls: on a band of glass across the foot of the page, or a
+  // capsule floating there on small screens (app.css says why).
+  const bar = (
+    <div className="listen-bar">
+      <button
+        className="listen-play"
+        onClick={listen}
+        aria-label={player.playing ? "Pause" : "Play"}
+      >
+        {player.playing ? <PauseIcon /> : <PlayIcon />}
+      </button>
+      <span className="listen-time">{formatTime(player.time)}</span>
+      <input
+        className="listen-scrub"
+        type="range"
+        min={0}
+        max={player.duration || 1}
+        step={0.1}
+        value={player.time}
+        onChange={(e) => player.seekTime(Number(e.target.value))}
+        aria-label="Position"
+        style={
+          {
+            "--p": player.duration ? player.time / player.duration : 0,
+          } as React.CSSProperties
+        }
+      />
+      <span className="listen-time">{formatTime(player.duration)}</span>
+      <button
+        className="listen-rate"
+        onClick={() =>
+          player.setRate(RATES[(RATES.indexOf(player.rate) + 1) % RATES.length])
+        }
+        aria-label="Listening speed"
+      >
+        {player.rate}×
+      </button>
+      <button
+        className="listen-icon"
+        onClick={stopListening}
+        aria-label="Stop listening"
+      >
+        <CloseIcon />
+      </button>
+    </div>
+  );
+
   const animateIn =
     entry.current.key !== firstKey.current && !entry.current.pulled;
 
@@ -372,9 +444,9 @@ function Reader({ routeIndex }: { routeIndex: number }) {
     <div ref={root} className="reader">
       <PagesMenu currentIndex={routeIndex} />
       <PagesDial currentIndex={routeIndex} />
-      <PageToc routeIndex={routeIndex} scroller={scroller} />
+      <PageToc routeIndex={routeIndex} />
 
-      <div ref={scroller} className="scroller" tabIndex={-1}>
+      <div className="stream">
         {prev !== null && (
           <a className="sr-only" href={`/${chapters[prev].slug}`}>
             Newer: {chapters[prev].title}
@@ -384,6 +456,7 @@ function Reader({ routeIndex }: { routeIndex: number }) {
         <main
           key={routeIndex}
           className={animateIn ? "sheet page-in" : "sheet"}
+          tabIndex={-1}
         >
           <IntroContext value={!entry.current.pulled}>
             <ChapterView
@@ -391,7 +464,11 @@ function Reader({ routeIndex }: { routeIndex: number }) {
               body="suspend"
               listen={{
                 onClick: listen,
-                state: !listening ? "idle" : player.playing ? "playing" : "paused",
+                state: !listening
+                  ? "idle"
+                  : player.playing
+                    ? "playing"
+                    : "paused",
               }}
             />
           </IntroContext>
@@ -423,81 +500,43 @@ function Reader({ routeIndex }: { routeIndex: number }) {
       </div>
 
       {listening && (
-        <div className="listen-dock" role="region" aria-label="Listening">
+        <div
+          className="listen-dock"
+          role="region"
+          aria-label="Listening"
+          data-leaving={leaving || undefined}
+          onAnimationEnd={(event) => {
+            if (event.target !== event.currentTarget || !leaving) return;
+            setListening(false);
+            setLeaving(false);
+          }}
+        >
           {!player.following && player.playing && (
-            <button
-              className="listen-refollow"
-              onClick={player.refollow}
-            >
+            <button className="listen-refollow" onClick={player.refollow}>
               <span aria-hidden>{player.away === "up" ? "↑" : "↓"}</span> Follow
             </button>
           )}
-          <GlassCard
-            live
-            tint={0.5}
-            blur={1}
-            optics={BAR_OPTICS}
-            className="listen-band rounded-none"
-          >
-            <div className="listen-bar">
-            <div className="listen-controls">
-              <button
-                className="listen-icon"
-                onClick={() => player.step(-1)}
-                aria-label="Previous sentence"
-              >
-                <PrevIcon />
-              </button>
-              <button
-                className="listen-play"
-                onClick={listen}
-                aria-label={player.playing ? "Pause" : "Play"}
-              >
-                {player.playing ? <PauseIcon /> : <PlayIcon />}
-              </button>
-              <button
-                className="listen-icon"
-                onClick={() => player.step(1)}
-                aria-label="Next sentence"
-              >
-                <NextIcon />
-              </button>
-            </div>
-            <span className="listen-time">{formatTime(player.time)}</span>
-            <input
-              className="listen-scrub"
-              type="range"
-              min={0}
-              max={player.duration || 1}
-              step={0.1}
-              value={player.time}
-              onChange={(e) => player.seekTime(Number(e.target.value))}
-              aria-label="Position"
-              style={
-                {
-                  "--p": player.duration ? player.time / player.duration : 0,
-                } as React.CSSProperties
-              }
-            />
-            <span className="listen-time">{formatTime(player.duration)}</span>
-            <button
-              className="listen-rate"
-              onClick={() =>
-                player.setRate(RATES[(RATES.indexOf(player.rate) + 1) % RATES.length])
-              }
-              aria-label="Listening speed"
+          {compact ? (
+            <GlassCard
+              live
+              tint={0.22}
+              blur={0}
+              optics={dark ? CAPSULE_OPTICS_DARK : CAPSULE_OPTICS}
+              className="listen-capsule rounded-full"
             >
-              {player.rate}×
-            </button>
-            <button
-              className="listen-icon"
-              onClick={stopListening}
-              aria-label="Stop listening"
+              {bar}
+            </GlassCard>
+          ) : (
+            <GlassCard
+              live
+              tint={0.5}
+              blur={1}
+              optics={dark ? BAR_OPTICS_DARK : BAR_OPTICS}
+              className="listen-band rounded-none"
             >
-              <CloseIcon />
-            </button>
-            </div>
-          </GlassCard>
+              {bar}
+            </GlassCard>
+          )}
         </div>
       )}
 
@@ -520,6 +559,22 @@ function Reader({ routeIndex }: { routeIndex: number }) {
 
 const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
 
+// Small screens, where the listening controls float in a capsule. Kept in
+// step with the 640px media query on .listen-capsule in app.css.
+const COMPACT = "(max-width: 640px)";
+
+function useMedia(query: string) {
+  return useSyncExternalStore(
+    (change) => {
+      const list = matchMedia(query);
+      list.addEventListener("change", change);
+      return () => list.removeEventListener("change", change);
+    },
+    () => matchMedia(query).matches,
+    () => false,
+  );
+}
+
 // The band's glass: light bends straight in through a rounded rim (as in a
 // glass bezel), splitting its colours a little, with a lit edge. The band
 // fades out towards its top (app.css), so the bend shows as it thickens.
@@ -533,6 +588,34 @@ const BAR_OPTICS: GlassOptics = {
   rimShine: 0.7,
   frostEdge: 0.4,
   light: 1,
+  // Dark glass draws a white line inside its rim by default: with the lit
+  // edge, it outlined the controls in white.
+  dark: { borderAlpha: 0 },
+};
+
+// The capsule's glass (small screens): the band's, made for a short piece of
+// glass, and clear rather than frosted (a light tint, no blur, set where it
+// is drawn) so the page reads through it bent. Its bevel reaches most of the
+// way in from the rim (the band's 0.42 of a capsule's half height is a
+// sliver), bends harder, splits the colours more and magnifies the middle a
+// little, as a thick lens would.
+const CAPSULE_OPTICS: GlassOptics = {
+  ...BAR_OPTICS,
+  frostEdge: 0,
+  bendDepth: 0.85,
+  refraction: 3.4,
+  dispersion: 1,
+  zoom: 1.12,
+  rimShine: 0.85,
+};
+
+// On a dark page the lit edge is a white line that reads as an outline:
+// only a glint of it.
+const DARK_RIM = 0.2;
+const BAR_OPTICS_DARK: GlassOptics = { ...BAR_OPTICS, rimShine: DARK_RIM };
+const CAPSULE_OPTICS_DARK: GlassOptics = {
+  ...CAPSULE_OPTICS,
+  rimShine: DARK_RIM,
 };
 
 const PlayIcon = () => (
@@ -545,19 +628,14 @@ const PauseIcon = () => (
     <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />
   </svg>
 );
-const PrevIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden>
-    <path d="M6 5h2v14H6zM19 5v14L9 12z" fill="currentColor" />
-  </svg>
-);
-const NextIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden>
-    <path d="M16 5h2v14h-2zM5 5v14l10-7z" fill="currentColor" />
-  </svg>
-);
 const CloseIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden>
-    <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <path
+      d="M6 6l12 12M18 6L6 18"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
   </svg>
 );
 
@@ -602,7 +680,11 @@ function ChapterView({
         {listen && chapter.narration && (
           <button className="listen" onClick={listen.onClick}>
             {listen.state === "playing" ? <PauseIcon /> : <PlayIcon />}
-            {listen.state === "idle" ? "Listen" : listen.state === "playing" ? "Pause" : "Resume"}
+            {listen.state === "idle"
+              ? "Listen"
+              : listen.state === "playing"
+                ? "Pause"
+                : "Resume"}
           </button>
         )}
       </header>

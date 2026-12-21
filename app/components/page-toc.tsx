@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
+import { scrollingBox, scrollView } from "~/lib/page-scroll";
 
 type Heading = { id: string; text: string; level: 2 | 3 };
 
@@ -18,23 +19,16 @@ const OBSTACLES = ".sheet .sidenote, .sheet .bleed";
  * one being read is marked. It fades as a sidenote or full-width block comes
  * near: the closer, the fainter, gone just before they would touch.
  */
-export function PageToc({
-  routeIndex,
-  scroller,
-}: {
-  routeIndex: number;
-  scroller: RefObject<HTMLDivElement | null>;
-}) {
+export function PageToc({ routeIndex }: { routeIndex: number }) {
   const nav = useRef<HTMLElement>(null);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [active, setActive] = useState<string | null>(null);
 
   // Read the headings from the page; its content may arrive after the route.
   useEffect(() => {
-    const el = scroller.current!;
     const read = () => {
       const found = [
-        ...el.querySelectorAll<HTMLHeadingElement>(".sheet .prose :is(h2, h3)[id]:not(.footnotes *)"),
+        ...document.querySelectorAll<HTMLHeadingElement>(".sheet .prose :is(h2, h3)[id]:not(.footnotes *)"),
       ].map((h) => ({
         id: h.id,
         text: h.textContent?.trim() ?? "",
@@ -47,23 +41,23 @@ export function PageToc({
       );
     };
     read();
-    const sheet = el.querySelector(".sheet");
+    const sheet = document.querySelector(".sheet");
     if (!sheet) return;
     const watch = new MutationObserver(read);
     watch.observe(sheet, { childList: true, subtree: true });
     return () => watch.disconnect();
-  }, [routeIndex, scroller]);
+  }, [routeIndex]);
 
   // Follow the scroll: which heading is current, and whether to step aside.
   useEffect(() => {
-    const el = scroller.current!;
+    const page = scrollingBox();
     const box = nav.current;
     if (!box || headings.length < 2) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
-      const top = el.getBoundingClientRect().top;
-      const line = top + el.clientHeight * READ_LINE;
+      const view = scrollView();
+      const line = view.top + view.height * READ_LINE;
       let current: string | null = null;
       for (const { id } of headings) {
         const h = document.getElementById(id);
@@ -71,14 +65,14 @@ export function PageToc({
         else break;
       }
       // At the very end, the last heading may never reach the line.
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2)
+      if (page.scrollTop + view.height >= page.scrollHeight - 2)
         current = headings.at(-1)!.id;
       setActive(current);
 
       // The gap to the nearest thing in the same column, above or below.
       const r = box.getBoundingClientRect();
       let gap = Infinity;
-      for (const o of el.querySelectorAll<HTMLElement>(OBSTACLES)) {
+      for (const o of document.querySelectorAll<HTMLElement>(OBSTACLES)) {
         const b = o.getBoundingClientRect();
         if (b.width === 0 || b.right <= r.left || b.left >= r.right) continue;
         gap = Math.min(gap, Math.max(0, b.top - r.bottom, r.top - b.bottom));
@@ -91,14 +85,14 @@ export function PageToc({
       if (!frame) frame = requestAnimationFrame(measure);
     };
     measure();
-    el.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {
       cancelAnimationFrame(frame);
-      el.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [headings, scroller]);
+  }, [headings]);
 
   if (headings.length < 2) return null;
 

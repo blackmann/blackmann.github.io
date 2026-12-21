@@ -14,6 +14,8 @@
 //    pull, only input that someone is actively driving;
 //  - the commit animation starts at the pull's current velocity.
 
+import { scrollEvents, scrollView, scrollingBox } from "~/lib/page-scroll";
+
 export type Dir = "next" | "prev";
 
 /** Push distance (px of input) that commits to the turn. */
@@ -119,7 +121,8 @@ const reducedMotion = () =>
 export function createPull(root: HTMLElement, options: PullOptions) {
   const find = <T extends HTMLElement = HTMLElement>(selector: string) =>
     root.querySelector<T>(selector);
-  const scroller = find(".scroller")!;
+  // The page scrolls the document (see page-scroll.ts).
+  const scroller = scrollingBox();
 
   // The pull: `target` is how far input has pushed, `shown` chases it.
   let dir: Dir | null = null;
@@ -146,7 +149,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
   let giveUp = 0;
   let stopTail: (() => void) | null = null;
 
-  const view = () => scroller.clientHeight;
+  const view = () => scrollView().height;
   const rubber = (x: number) => {
     const h = view();
     return (RUBBER * x * h) / (h + RUBBER * x);
@@ -157,7 +160,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
   };
   const toEdge = (which: Dir) =>
     which === "next"
-      ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
+      ? scroller.scrollHeight - view() - scroller.scrollTop
       : scroller.scrollTop;
   const cssPx = (name: string) =>
     parseFloat(getComputedStyle(root).getPropertyValue(name)) || 0;
@@ -374,7 +377,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
     const from = rubber(shown);
     const full = rubber(COMMIT);
     const ratio = Math.min(1, full > 0 ? from / full : 0);
-    const frameTop = scroller.getBoundingClientRect().top;
+    const frameTop = scrollView().top;
 
     // How much further the card has to travel to cover the view exactly.
     let remaining: number;
@@ -608,7 +611,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
     let quiet = 0;
 
     const release = () => {
-      scroller.removeEventListener("wheel", onTail);
+      scrollEvents().removeEventListener("wheel", onTail as EventListener);
       for (const type of ["keydown", "pointerdown", "touchstart"]) {
         window.removeEventListener(type, release);
       }
@@ -640,7 +643,9 @@ export function createPull(root: HTMLElement, options: PullOptions) {
       waitForQuiet();
     }
     const cap = window.setTimeout(release, 3000);
-    scroller.addEventListener("wheel", onTail, { passive: true });
+    scrollEvents().addEventListener("wheel", onTail as EventListener, {
+      passive: true,
+    });
     for (const type of ["keydown", "pointerdown", "touchstart"]) {
       window.addEventListener(type, release, { passive: true });
     }
@@ -688,7 +693,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
 
   root.addEventListener("wheel", onWheel, { passive: true });
   root.addEventListener("touchstart", onTouchStart, { passive: true });
-  scroller.addEventListener("scroll", onScroll, { passive: true });
+  scrollEvents().addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("resize", onResize);
   document.addEventListener("visibilitychange", onHidden);
   onResize();
@@ -705,7 +710,7 @@ export function createPull(root: HTMLElement, options: PullOptions) {
       lock(false);
       root.removeEventListener("wheel", onWheel);
       root.removeEventListener("touchstart", onTouchStart);
-      scroller.removeEventListener("scroll", onScroll);
+      scrollEvents().removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onHidden);
     },

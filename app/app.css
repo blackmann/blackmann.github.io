@@ -44,14 +44,19 @@
   }
 }
 
-/* The document itself never scrolls: each page scrolls inside .scroller.
-   That gives the page its own scrollbar and keeps the browser from
-   rubber-banding (or pull-to-refreshing) while a page is being pulled in. */
+/* The page scrolls the document itself: only then does mobile Safari tuck
+   its bars away and run the page under the status bar. Overscroll is off,
+   so the browser never rubber-bands (or pull-to-refreshes) while a page is
+   being pulled in; pull.ts turns that push into a page turn instead. */
 html,
 body {
-  height: 100%;
-  overflow: hidden;
   overscroll-behavior: none;
+}
+
+html {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
 }
 
 /* The page colour, not the mat: Safari tints its status and tool bars from
@@ -78,52 +83,48 @@ body {
   --peek-r: 28px;
   --peek-rest: 0.965; /* a waiting card is slightly smaller than a page */
   position: relative;
-  height: 100dvh;
+  min-height: 100dvh;
+  /* Clipped, not scrolled: a page or card moved past the end by a pull
+     never adds to the document's scroll. */
   overflow: clip;
   background: var(--mat);
 }
 
-.scroller {
+.stream {
   position: relative;
-  height: 100%;
-  overflow: hidden auto;
-  overscroll-behavior-y: none;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
-  outline: none;
 }
 
 /* #links (the contents, footnotes) glide; the reader's other moves are
    instant (behavior: "instant" in reader.tsx and pull.ts). */
 @media (prefers-reduced-motion: no-preference) {
-  .scroller {
+  html:has(.reader) {
     scroll-behavior: smooth;
   }
 }
 
-.scroller::-webkit-scrollbar {
+html::-webkit-scrollbar {
   width: 12px;
 }
 
-.scroller::-webkit-scrollbar-track {
+html::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.scroller::-webkit-scrollbar-thumb {
+html::-webkit-scrollbar-thumb {
   border: 4px solid transparent;
   border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 22%, transparent);
   background-clip: content-box;
 }
 
-.scroller::-webkit-scrollbar-thumb:hover {
+html::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--fg) 40%, transparent);
 }
 
 .sheet {
   position: relative;
-  min-height: 100%;
+  min-height: 100dvh;
+  outline: none;
   background: var(--bg);
   border-radius: 0 0 var(--peek-r) var(--peek-r);
 }
@@ -227,9 +228,9 @@ body {
   cursor: pointer;
 }
 
-/* The previous page waits just above the view, over the scroller. */
+/* The previous page waits just above the view, over the page. */
 .peek-top {
-  position: absolute;
+  position: fixed;
   inset: 0 auto 0 0;
   z-index: 5;
   width: var(--content-w, 100%);
@@ -2259,8 +2260,9 @@ body {
 }
 
 /* A band of glass across the foot of the page, fading out towards its
-   top; the controls sit in the middle of it. Never transformed itself (the
-   glass reads its place on the page), so it enters by fading. */
+   top; the controls sit in the middle of it (a capsule on small screens,
+   below). It rises in and sinks back out: moved, never scaled, so the
+   glass (which reads its place on the page every frame) keeps up. */
 .listen-dock {
   position: fixed;
   z-index: 20;
@@ -2271,12 +2273,39 @@ body {
   flex-direction: column;
   align-items: center;
   pointer-events: none;
-  animation: listen-in 0.4s ease-out;
+  animation: listen-in 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Stopped: reader.tsx takes the controls away once this has run. */
+.listen-dock[data-leaving] {
+  animation: listen-out 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.listen-dock[data-leaving] * {
+  pointer-events: none;
+}
+
+/* A short rise: Safari fills the strip under its address bar with a flat
+   colour sampled from whatever fixed is near the screen's foot, and keeps
+   it. Started further down, the capsule (12px up, below) reached that edge
+   and cut the page off there for as long as it stayed. */
 @keyframes listen-in {
   from {
     opacity: 0;
+    translate: 0 var(--listen-rise, 28px);
+  }
+}
+
+@keyframes listen-out {
+  to {
+    opacity: 0;
+    translate: 0 var(--listen-rise, 28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listen-dock {
+    animation: none;
   }
 }
 
@@ -2312,12 +2341,6 @@ body {
   pointer-events: auto;
 }
 
-.listen-controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .listen-play,
 .listen-icon {
   display: grid;
@@ -2330,6 +2353,8 @@ body {
 .listen-play {
   width: 36px;
   height: 36px;
+  /* More room after it than the bar's gap leaves between the rest. */
+  margin-right: 8px;
   background: currentColor;
 }
 
@@ -2424,6 +2449,51 @@ body {
   .listen-bar .listen-time:first-of-type,
   .listen-rate {
     display: none;
+  }
+}
+
+/* Small screens: a capsule of the band's glass floating over the foot of
+   the page, in place of the band. Mobile Safari keeps the strip under its
+   address bar for itself (nothing fixed can be drawn there), so a band
+   could only stop short of the screen's edge; a capsule is meant to float. */
+@media (max-width: 640px) {
+  .listen-dock {
+    --listen-rise: 6px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding: 0 12px;
+  }
+
+  .listen-capsule {
+    width: min(100%, 420px);
+    padding: 14px 16px 14px 12px;
+    pointer-events: auto;
+  }
+
+  .listen-capsule .listen-play {
+    width: 44px;
+    height: 44px;
+  }
+
+  .listen-capsule .listen-play svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* The card's drop shadow is set inline and spreads ~80px down, to the
+     screen's foot, where Safari samples it to fill the strip under its
+     address bar a flat grey. A tighter one stays clear of the edge. */
+  .listen-capsule > span[aria-hidden] {
+    box-shadow:
+      0 4px 8px rgb(0 0 0 / 0.08),
+      0 1px 2px rgb(0 0 0 / 0.06) !important;
+  }
+
+  .listen-capsule .listen-bar {
+    gap: 6px;
+  }
+
+  .listen-refollow {
+    margin-bottom: 10px;
   }
 }
 

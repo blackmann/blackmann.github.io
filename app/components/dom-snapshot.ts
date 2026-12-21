@@ -492,7 +492,14 @@ function paintBackgrounds(ctx: CanvasRenderingContext2D, style: CSSStyleDeclarat
 
 // ── Text and backdrop blur ───────────────────────────────────────────────────
 
-/** Draws one text node line by line, where the page laid it out and in its own font. */
+/**
+ * Draws one text node word by word, each where the page laid it out and in its own font.
+ * The page is asked where every word is rather than the canvas left to break the lines
+ * itself: the canvas measures text a little differently (a variable font's optical size,
+ * kerning), so lines it filled broke elsewhere and words drifted from the page under the
+ * glass, a ghost of the text beside it. Kept spaces (code in a <pre>) need nothing more:
+ * each word starts where its indentation puts it.
+ */
 function drawText(
   ctx: CanvasRenderingContext2D,
   node: Text,
@@ -504,50 +511,63 @@ function drawText(
   range: Range,
 ) {
   const raw = node.textContent ?? ''
-  let text = raw.replace(/\s+/g, ' ').trim()
-  if (!text) return
+  const words = [...raw.matchAll(/\S+/g)]
+  if (!words.length) return
   range.selectNodeContents(node)
   const lines = [...range.getClientRects()].filter((rect) => rect.width > 0.5)
   // No line of it shows: its font is not set up and nothing is measured.
   if (!lines.some(isVisible)) return
+
+  const boxOf = (i: number) => {
+    const word = words[i]
+    range.setStart(node, word.index)
+    range.setEnd(node, word.index + word[0].length)
+    return range.getBoundingClientRect()
+  }
+  // Words run down the page in order: find the first and last whose line shows, measuring
+  // only a handful, then measure just the words between (a long paragraph mostly lies
+  // outside the glass).
+  const top = Math.min(...lines.filter(isVisible).map((rect) => rect.top))
+  const bottom = Math.max(...lines.filter(isVisible).map((rect) => rect.bottom))
+  const firstAt = (test: (box: DOMRect) => boolean) => {
+    let lo = 0
+    let hi = words.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (test(boxOf(mid))) hi = mid
+      else lo = mid + 1
+    }
+    return lo
+  }
+  const from = firstAt((box) => box.bottom > top + 0.5)
+  const to = firstAt((box) => box.top >= bottom - 0.5)
+
   // The page shows the transformed text. Upper and lower case follow the page's
   // language (Turkish i → İ); browsers capitalise without it.
   const transform = style.textTransform
-  if (transform === 'uppercase') text = text.toLocaleUpperCase(lang)
-  else if (transform === 'lowercase') text = text.toLocaleLowerCase(lang)
-  else if (transform === 'capitalize') text = text.replace(/(^|\s)(\S)/g, (_, gap: string, letter: string) => gap + letter.toUpperCase())
-  const rtl = style.direction === 'rtl'
+  const shown = (word: string, startsWord: boolean) => {
+    if (transform === 'uppercase') return word.toLocaleUpperCase(lang)
+    if (transform === 'lowercase') return word.toLocaleLowerCase(lang)
+    if (transform === 'capitalize' && startsWord) return word[0].toUpperCase() + word.slice(1)
+    return word
+  }
   ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
   if ('letterSpacing' in ctx) ctx.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
-  ctx.direction = rtl ? 'rtl' : 'ltr'
+  ctx.direction = style.direction === 'rtl' ? 'rtl' : 'ltr'
   ctx.textAlign = 'left'
   ctx.fillStyle = style.color
   ctx.textBaseline = 'alphabetic'
   const metrics = ctx.measureText('Hgİş')
   const ascent = metrics.fontBoundingBoxAscent
   const descent = metrics.fontBoundingBoxDescent
-  const space = ctx.measureText(' ').width
-  // Fill each line with as many words as fit (a single line takes them all).
-  const words = text.split(' ')
-  let next = 0
-  lines.forEach((rect, i) => {
-    let line = ''
-    if (i === lines.length - 1) line = words.slice(next).join(' ')
-    else {
-      while (next < words.length) {
-        const candidate = line ? `${line} ${words[next]}` : words[next]
-        if (line && ctx.measureText(candidate).width > rect.width + 1) break
-        line = candidate
-        next++
-      }
-    }
-    if (!line || !isVisible(rect)) return
-    // A leading space takes room only after an inline neighbour (not at the start of a
-    // block): then the line box is wider than its words, and the text starts further in.
-    const lead = i === 0 && !rtl && /^\s/.test(raw) && rect.width - ctx.measureText(line).width > space * 0.5 ? space : 0
-    const baseline = rect.top - originY + (rect.height - (ascent + descent)) / 2 + ascent
-    ctx.fillText(line, rect.left - originX + lead, baseline)
-  })
+  for (let i = from; i < to; i++) {
+    const box = boxOf(i)
+    if (box.width <= 0.5 || !isVisible(box)) continue
+    const word = words[i]
+    const startsWord = word.index === 0 || /\s/.test(raw[word.index - 1])
+    const baseline = box.top - originY + (box.height - (ascent + descent)) / 2 + ascent
+    ctx.fillText(shown(word[0], startsWord), box.left - originX, baseline)
+  }
 }
 
 let scratch: HTMLCanvasElement | undefined

@@ -10,6 +10,7 @@ import {
   wordRange,
   type Word,
 } from "./narration";
+import { scrollEvents, scrollView, scrollingBox } from "~/lib/page-scroll";
 
 /** When word `i` of the page is spoken. */
 export type Cue = { i: number; start: number; end: number };
@@ -79,7 +80,8 @@ export function useNarrationPlayer({
   onEnded,
 }: {
   words: Word[];
-  scroller: RefObject<HTMLElement | null>;
+  /** The pane the words scroll in; the document when left out. */
+  scroller?: RefObject<HTMLElement | null>;
   follow?: boolean;
   sentence?: boolean;
   onEnded?: () => void;
@@ -285,11 +287,13 @@ export function useNarrationPlayer({
 
   // ---- follow along: keep the spoken word in the reading band ----
   useEffect(() => {
-    const box = scroller.current;
+    const pane = scroller?.current;
     const w = words[index];
-    if (!box || !follow || !following || !active || !w?.node.isConnected) return;
+    if (scroller && !pane) return;
+    if (!follow || !following || !active || !w?.node.isConnected) return;
+    const box = scrollingBox(pane);
     const rect = wordRange(w).getBoundingClientRect();
-    const view = box.getBoundingClientRect();
+    const view = scrollView(pane);
     if (rect.top < view.top + view.height * 0.15 || rect.bottom > view.top + view.height * 0.7) {
       box.scrollTo({
         top: box.scrollTop + rect.top - view.top - view.height * 0.35,
@@ -301,12 +305,14 @@ export function useNarrationPlayer({
   // Once it has stopped following: is the spoken word above or below?
   const [away, setAway] = useState<"up" | "down">("down");
   useEffect(() => {
-    const box = scroller.current;
+    const pane = scroller?.current;
     const w = words[index];
-    if (!box || following || !w?.node.isConnected) return;
+    if (scroller && !pane) return;
+    if (following || !w?.node.isConnected) return;
+    const box = scrollEvents(pane);
     const measure = () => {
       const rect = wordRange(w).getBoundingClientRect();
-      const view = box.getBoundingClientRect();
+      const view = scrollView(pane);
       setAway(rect.top < view.top + view.height / 2 ? "up" : "down");
     };
     measure();
@@ -316,19 +322,20 @@ export function useNarrationPlayer({
 
   // Scrolling by hand while it plays stops the page from following.
   useEffect(() => {
-    const box = scroller.current;
-    if (!box || !playing) return;
+    const pane = scroller?.current;
+    if ((scroller && !pane) || !playing) return;
+    const box = scrollEvents(pane);
     const leave = () => setFollowing(false);
     const keys = (e: KeyboardEvent) => {
       if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) leave();
     };
     box.addEventListener("wheel", leave, { passive: true });
     box.addEventListener("touchmove", leave, { passive: true });
-    box.addEventListener("keydown", keys);
+    box.addEventListener("keydown", keys as EventListener);
     return () => {
       box.removeEventListener("wheel", leave);
       box.removeEventListener("touchmove", leave);
-      box.removeEventListener("keydown", keys);
+      box.removeEventListener("keydown", keys as EventListener);
     };
   }, [playing, scroller]);
 
